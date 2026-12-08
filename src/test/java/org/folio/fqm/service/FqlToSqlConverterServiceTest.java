@@ -122,7 +122,7 @@ class FqlToSqlConverterServiceTest {
     entityType = MarcSqlFactory.addSyntheticColumns(entityType,
       List.of("marc_245_a", "marc_245", "marc_245_ind1", "marc_245_ind1_7_a", "marc_245_ind1_blank_a",
         "marc_245_ind1_1_ind2_2_a", "marc_245_ind1_1_ind2", "marc_245_ind2_1_ind1", "marc_ldr_p06", "marc_ldr_p00_04",
-        "marc_ldr_p05_07", "marc_ldr_p23"), "diku");
+        "marc_ldr_p05_07", "marc_ldr_p23", "marc_008_p06", "marc_008_p35_37"), "diku");
   }
 
   static Condition trueCondition = trueCondition();
@@ -1788,6 +1788,75 @@ class FqlToSqlConverterServiceTest {
   }
 
   @Test
+  void shouldGenerateMarcControlFieldPositionCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_008_p06": {"$eq": "a"}}""");
+
+    assertTrue(rendered.contains("diku_mod_fqm_manager.src_srs_marc_indexers"));
+    assertTrue(rendered.contains("marc.field_no = '008'"));
+    assertTrue(rendered.contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('a')"));
+    assertFalse(rendered.contains("marc_ldr"));
+    assertFalse(rendered.contains("ind1"));
+  }
+
+  @Test
+  void shouldGenerateMarcControlFieldRangeCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_008_p35_37": {"$in": ["eng", "fre"]}}""");
+
+    assertTrue(rendered.contains("replace(lower(substring(marc.value from 36 for 3)), ' ', '#') = lower('eng')"));
+    assertTrue(rendered.contains("replace(lower(substring(marc.value from 36 for 3)), ' ', '#') = lower('fre')"));
+  }
+
+  @Test
+  void shouldMapBlankTokenForMarcControlFieldPosition() {
+    assertTrue(renderMarcCondition("""
+      {"marc_008_p06": {"$eq": "blank"}}""")
+      .contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('#')"));
+    assertTrue(renderMarcCondition("""
+      {"marc_008_p06": {"$ne": "BLANK"}}""")
+      .contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('#')"));
+  }
+
+  @Test
+  void shouldRejectPatternOperatorsOnSingleMarcControlFieldPosition() {
+    for (String fql : List.of(
+      "{\"marc_008_p06\": {\"$starts_with\": \"a\"}}",
+      "{\"marc_008_p06\": {\"$contains\": \"a\"}}"
+    )) {
+      assertThrows(InvalidFqlException.class, () -> fqlToSqlConverter.getSqlCondition(fql, entityType));
+    }
+  }
+
+  @Test
+  void shouldAllowPatternOperatorsOnMarcControlFieldRange() {
+    assertTrue(renderMarcCondition("""
+      {"marc_008_p35_37": {"$starts_with": "en"}}""").contains("starts_with(replace("));
+    assertTrue(renderMarcCondition("""
+      {"marc_008_p35_37": {"$contains": "ng"}}""").contains("strpos(replace("));
+  }
+
+  @Test
+  void shouldRejectBlankTokenForMarcControlFieldRange() {
+    for (String fql : List.of(
+      "{\"marc_008_p35_37\": {\"$eq\": \"blank\"}}",
+      "{\"marc_008_p35_37\": {\"$in\": [\"eng\", \"BLANK\"]}}"
+    )) {
+      assertThrows(InvalidFqlException.class, () -> fqlToSqlConverter.getSqlCondition(fql, entityType));
+    }
+  }
+
+  @Test
+  void shouldGenerateMarcControlFieldEmptyCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_008_p06": {"$empty": true}}""");
+
+    assertTrue(rendered.contains("not (exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers marc"));
+    assertTrue(rendered.contains("marc.field_no = '008'"));
+    assertTrue(rendered.contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') <> ''"));
+  }
+
+  @Test
   void shouldRejectUnsupportedOperatorsOnMarcIndicator() {
     assertThrows(
       InvalidFqlException.class,
@@ -1801,7 +1870,7 @@ class FqlToSqlConverterServiceTest {
 
   static List<String> unsupportedMarcConditions() {
     List<String> conditions = new ArrayList<>();
-    for (String field : List.of("marc_245_a", "marc_245", "marc_ldr_p06", "marc_ldr_p05_07")) {
+    for (String field : List.of("marc_245_a", "marc_245", "marc_ldr_p06", "marc_ldr_p05_07", "marc_008_p06", "marc_008_p35_37")) {
       for (String operator : List.of("$gt", "$gte", "$lt", "$lte", "$regex")) {
         conditions.add("{\"%s\": {\"%s\": \"a\"}}".formatted(field, operator));
       }
@@ -1822,7 +1891,9 @@ class FqlToSqlConverterServiceTest {
     "{\"marc_ldr_p06\": {\"$eq\": null}}",
     "{\"marc_245_a\": {\"$ne\": null}}",
     "{\"marc_245_ind1\": {\"$in\": [null]}}",
-    "{\"marc_ldr_p05_07\": {\"$nin\": [\"nam\", null]}}"
+    "{\"marc_ldr_p05_07\": {\"$nin\": [\"nam\", null]}}",
+    "{\"marc_008_p06\": {\"$eq\": null}}",
+    "{\"marc_008_p35_37\": {\"$nin\": [\"eng\", null]}}"
   })
   void shouldRejectNullValuesOnMarcFields(String fql) {
     InvalidFqlException exception = assertThrows(InvalidFqlException.class,

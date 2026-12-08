@@ -624,18 +624,103 @@ class MarcSqlFactoryTest {
     assertTrue(column.getValueGetter().contains("marc.marc_id = " + MARC_AUTHORITY_ID_GETTER));
   }
 
+  // ---- Control-field (006/007/008) positions ------------------------------------------------------------
+
   @Test
-  void shouldRejectControlFieldPositions() {
+  void shouldCreateControlFieldSinglePositionSyntheticColumn() {
+    EntityTypeColumn column =
+      MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_008_p06", "diku").orElseThrow();
+
+    assertEquals("marc_008_p06", column.getName());
+    assertInstanceOf(MarcType.class, column.getDataType());
+    assertEquals("lower(:value)", column.getValueFunction());
+    assertEquals("replace(lower(substring(marc.value from 7 for 1)), ' ', '#')", column.getFilterValueGetter());
+    assertSqlEquals("""
+      (
+        SELECT COALESCE(jsonb_agg(DISTINCT replace(lower(substring(marc.value from 7 for 1)), ' ', '#'))
+          FILTER (WHERE replace(lower(substring(marc.value from 7 for 1)), ' ', '#') IS NOT NULL), '[]'::jsonb)
+        FROM diku_mod_fqm_manager.src_srs_marc_indexers marc
+        WHERE marc.marc_id = "record_lb".id
+          AND marc.field_no = '008'
+      )
+      """, column.getValueGetter());
+  }
+
+  @Test
+  void shouldCreateControlFieldRangeSyntheticColumn() {
+    EntityTypeColumn column =
+      MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_008_p35_37", "diku").orElseThrow();
+
+    assertEquals("replace(lower(substring(marc.value from 36 for 3)), ' ', '#')", column.getFilterValueGetter());
+    assertSqlEquals("""
+      (
+        SELECT COALESCE(jsonb_agg(DISTINCT replace(lower(substring(marc.value from 36 for 3)), ' ', '#'))
+          FILTER (WHERE replace(lower(substring(marc.value from 36 for 3)), ' ', '#') IS NOT NULL), '[]'::jsonb)
+        FROM diku_mod_fqm_manager.src_srs_marc_indexers marc
+        WHERE marc.marc_id = "record_lb".id
+          AND marc.field_no = '008'
+      )
+      """, column.getValueGetter());
+  }
+
+  @Test
+  void shouldCreateControlField006And007PositionColumns() {
     EntityType entityType = entityTypeWithMarcSupport();
 
-    for (String fieldName : List.of("marc_008_p06", "marc_008_p35_37", "marc_006_p00", "marc_007_p00_01")) {
-      InvalidFqlException exception = assertThrows(InvalidFqlException.class,
-        () -> MarcSqlFactory.createSyntheticColumn(entityType, fieldName, "diku"));
-      assertEquals(fieldName, exception.getError().getParameters().get(0).getKey());
-    }
+    EntityTypeColumn col006 = MarcSqlFactory.createSyntheticColumn(entityType, "marc_006_p00", "diku").orElseThrow();
+    assertTrue(col006.getValueGetter().contains("marc.field_no = '006'"));
+    assertEquals("replace(lower(substring(marc.value from 1 for 1)), ' ', '#')", col006.getFilterValueGetter());
+
+    EntityTypeColumn col007 = MarcSqlFactory.createSyntheticColumn(entityType, "marc_007_p00_01", "diku").orElseThrow();
+    assertTrue(col007.getValueGetter().contains("marc.field_no = '007'"));
+    assertEquals("replace(lower(substring(marc.value from 1 for 2)), ' ', '#')", col007.getFilterValueGetter());
+  }
+
+  @Test
+  void shouldAcceptControlFieldPositionsBeyondFieldLength() {
+    // No per-tag position maximum: marc_008_p45 must be accepted even though 008 is 40 chars.
+    // The substring returns '' for all records, which produces [] (no matching rows) or [""] (field present
+    // but shorter than queried position) — both correct.
+    EntityTypeColumn column =
+      MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_008_p45", "diku").orElseThrow();
+
+    assertEquals("replace(lower(substring(marc.value from 46 for 1)), ' ', '#')", column.getFilterValueGetter());
+  }
+
+  @Test
+  void shouldBuildControlFieldPositionQueryContext() {
+    EntityType entityType = MarcSqlFactory.addSyntheticColumns(entityTypeWithMarcSupport(), List.of("marc_008_p06"), "diku");
+
+    MarcQueryContext context = MarcSqlFactory.createQueryContext(entityType, "marc_008_p06").orElseThrow();
+
+    assertEquals("diku_mod_fqm_manager.src_srs_marc_indexers", context.tableName());
+    assertEquals("replace(lower(substring(marc.value from 7 for 1)), ' ', '#')", context.filterValueGetter());
+    // Field_no constrains to the correct control field; no indicator or subfield predicates.
+    assertEquals("marc.marc_id = " + MARC_RECORD_ID_GETTER + " and marc.field_no = '008'", context.whereClause());
+    assertEquals(
+      "exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers marc where marc.marc_id = "
+        + MARC_RECORD_ID_GETTER + " and marc.field_no = '008' and "
+        + "replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = {0})",
+      context.existsClause("=", true)
+    );
+    assertEquals(
+      "exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers marc where marc.marc_id = "
+        + MARC_RECORD_ID_GETTER + " and marc.field_no = '008' and "
+        + "replace(lower(substring(marc.value from 7 for 1)), ' ', '#') is not null and "
+        + "replace(lower(substring(marc.value from 7 for 1)), ' ', '#') <> '')",
+      context.presenceClause()
+    );
+  }
+
+  @Test
+  void shouldAddMixedLeaderAndControlFieldPositionColumns() {
+    EntityType entityType = entityTypeWithMarcSupport();
     List<String> fieldNames = List.of("marc_ldr_p06", "marc_008_p06");
-    assertThrows(InvalidFqlException.class,
-      () -> MarcSqlFactory.addSyntheticColumns(entityType, fieldNames, "diku"));
+
+    EntityType result = MarcSqlFactory.addSyntheticColumns(entityType, fieldNames, "diku");
+
+    assertTrue(result.getColumns().stream().anyMatch(c -> c.getName().equals("marc_ldr_p06")));
+    assertTrue(result.getColumns().stream().anyMatch(c -> c.getName().equals("marc_008_p06")));
   }
 
   @Test

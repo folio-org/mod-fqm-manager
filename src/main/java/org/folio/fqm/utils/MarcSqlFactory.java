@@ -32,7 +32,8 @@ import org.folio.querytool.domain.dto.Field;
  * <p>Leader byte positions ({@code marc_ldr_p06}, {@code marc_ldr_p00_04}) take a separate path: the leader is not
  * in marc_indexers, but in marc_indexers_leader, which holds one row per record with the leader pre-split into
  * position columns. They correlate against the same {@code marc} placeholder. Control-field positions
- * ({@code marc_008_p06}) are parsed by the lib but rejected here until they have SQL support.
+ * ({@code marc_008_p06}, {@code marc_006_p00}) are supported via src_srs_marc_indexers, applying a
+ * {@code replace(lower(substring(...)), ' ', '#')} expression over {@code marc.value}.
  */
 @UtilityClass
 public class MarcSqlFactory {
@@ -104,12 +105,6 @@ public class MarcSqlFactory {
     }
 
     MarcFieldName marcField = parsedField.get();
-    // The lib parses control-field positions (marc_008_p06), but only leader positions have SQL support so far.
-    if (marcField.isPositionTarget() && !marcField.isLeader()) {
-      throw new InvalidFqlException(fieldName, Map.of(fieldName,
-        "MARC byte positions are currently supported only for the leader (e.g. marc_ldr_p06)"));
-    }
-
     EntityTypeColumn marcPlaceholder = placeholder.get();
     if (StringUtils.isBlank(marcPlaceholder.getValueGetter())) {
       throw new InvalidEntityTypeDefinitionException(
@@ -159,6 +154,9 @@ public class MarcSqlFactory {
     if (marcField.isLeader()) {
       return buildLeaderValueGetter(marcField, marcIdGetter, tenantId);
     }
+    if (marcField.isPositionTarget()) {
+      return buildControlFieldPositionValueGetter(marcField, marcIdGetter, tenantId);
+    }
     String targetColumn = targetColumn(marcField);
     // Indicators are denormalized onto every subfield row, so aggregating them as-is repeats the same value
     // once per subfield (e.g. a 245 with $a$b yields ["1","1"]). DISTINCT collapses that artifactual
@@ -198,6 +196,36 @@ public class MarcSqlFactory {
       interpolateTenant(MARC_INDEXERS_LEADER_VIEW, tenantId),
       marcIdGetter
     ).trim();
+  }
+
+  private static String buildControlFieldPositionValueGetter(MarcFieldName marcField, String marcIdGetter, String tenantId) {
+    String positionExpr = controlFieldPositionExpression(marcField);
+    // DISTINCT collapses duplicate bytes from repeatable fields (e.g. multiple 006s with the same byte at p00).
+    // FILTER (WHERE IS NOT NULL) excludes null marc.value rows while keeping empty-string results so callers
+    // can distinguish [] (no field) from [""] (field present but shorter than the queried position).
+    return """
+      (
+        SELECT COALESCE(jsonb_agg(DISTINCT %s) FILTER (WHERE %s IS NOT NULL), '[]'::jsonb)
+        FROM %s marc
+        WHERE marc.marc_id = %s
+          AND marc.field_no = '%s'
+      )
+    """.formatted(
+      positionExpr,
+      positionExpr,
+      interpolateTenant(MARC_INDEXERS_VIEW, tenantId),
+      marcIdGetter,
+      marcField.tag()
+    ).trim();
+  }
+
+  // replace(lower(substring(marc.value from N for M)), ' ', '#') — extracts the requested bytes from the
+  // stored control-field string, lowercases, and normalizes spaces to '#' so callers use the same blank token
+  // as indicator queries. start+1 converts from 0-indexed position to SQL 1-indexed substring offset.
+  private static String controlFieldPositionExpression(MarcFieldName marcField) {
+    int start = marcField.position();
+    int length = marcField.endPosition() - start + 1;
+    return "replace(lower(substring(marc.value from %d for %d)), ' ', '#')".formatted(start + 1, length);
   }
 
   /**
@@ -256,11 +284,13 @@ public class MarcSqlFactory {
     return clause.toString();
   }
 
-  // SQL expression the search value is compared against (the value column, an indicator column, or a leader
-  // position).
+  // SQL expression the search value is compared against (the value column, an indicator column, or a position).
   private static String filterValueGetter(MarcFieldName marcField) {
     if (marcField.isLeader()) {
       return leaderPositionExpression(marcField);
+    }
+    if (marcField.isPositionTarget()) {
+      return controlFieldPositionExpression(marcField);
     }
     return "lower(marc.%s)".formatted(targetColumn(marcField));
   }

@@ -15,7 +15,6 @@ import java.util.UUID;
 import org.folio.fql.model.ContainsCondition;
 import org.folio.fql.model.field.FqlField;
 import org.folio.fqm.exception.InvalidEntityTypeDefinitionException;
-import org.folio.fqm.exception.InvalidFqlException;
 import org.folio.fqm.utils.MarcSqlFactory.MarcQueryContext;
 import org.folio.querytool.domain.dto.EntityDataType;
 import org.folio.querytool.domain.dto.EntityType;

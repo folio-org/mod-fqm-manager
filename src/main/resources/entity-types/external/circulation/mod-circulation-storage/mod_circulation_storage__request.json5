@@ -25,11 +25,12 @@
         dataType: 'rangedUUIDType',
       },
       queryable: true,
-      visibleByDefault: true,
+      visibleByDefault: false,
       isIdColumn: true,
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'id')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
+      essential: true,
     },
     {
       name: 'request_level',
@@ -37,7 +38,7 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'requestLevel'",
       sourceAlias: 'src__circulation__circulation_storage__request',
       values: [
@@ -50,6 +51,7 @@
           label: 'Title',
         },
       ],
+      essential: true,
     },
     {
       name: 'request_type',
@@ -57,7 +59,7 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'requestType'",
       sourceAlias: 'src__circulation__circulation_storage__request',
       values: [
@@ -74,30 +76,7 @@
           label: 'Page',
         },
       ],
-    },
-    {
-      name: 'ecs_request_phase',
-      dataType: {
-        dataType: 'stringType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'ecsRequestPhase'",
-      sourceAlias: 'src__circulation__circulation_storage__request',
-      values: [
-        {
-          value: 'Primary',
-          label: 'Primary',
-        },
-        {
-          value: 'Secondary',
-          label: 'Secondary',
-        },
-        {
-          value: 'Intermediate',
-          label: 'Intermediate',
-        },
-      ],
+      essential: true,
     },
     {
       name: 'request_date',
@@ -105,9 +84,10 @@
         dataType: 'dateTimeType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'requestDate'",
       sourceAlias: 'src__circulation__circulation_storage__request',
+      essential: true,
     },
     {
       name: 'patron_comments',
@@ -118,6 +98,7 @@
       visibleByDefault: false,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'patronComments'",
       sourceAlias: 'src__circulation__circulation_storage__request',
+      essential: true,
     },
     {
       name: 'requester_id',
@@ -129,6 +110,7 @@
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'requesterId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
+      hidden: true,
       essential: true,
       joinsTo: [
         {
@@ -149,6 +131,8 @@
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'proxyUserId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
+      hidden: true,
+      essential: true,
     },
     {
       name: 'instance_id',
@@ -180,6 +164,7 @@
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'holdingsRecordId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
+      hidden: true,
       essential: true,
       joinsTo: [
         {
@@ -200,6 +185,7 @@
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'itemId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
+      hidden: true,
       essential: true,
       joinsTo: [
         {
@@ -216,7 +202,7 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'status'",
       sourceAlias: 'src__circulation__circulation_storage__request',
       values: [
@@ -253,6 +239,7 @@
           label: 'Closed pickup expired',
         },
       ],
+      essential: true,
     },
     {
       name: 'cancellation_reason_id',
@@ -264,6 +251,7 @@
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'cancellationReasonId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
+      hidden: true,
       essential: true,
       joinsTo: [
         {
@@ -273,17 +261,6 @@
           type: 'equality-cast-uuid',
         },
       ],
-    },
-    {
-      name: 'cancelled_by_user_id',
-      dataType: {
-        dataType: 'rangedUUIDType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'cancelledByUserId')::uuid",
-      valueFunction: '(:value)::uuid',
-      sourceAlias: 'src__circulation__circulation_storage__request',
     },
     {
       name: 'cancellation_additional_information',
@@ -315,6 +292,7 @@
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'position')::integer",
       valueFunction: '(:value)::integer',
       sourceAlias: 'src__circulation__circulation_storage__request',
+      essential: true,
     },
     {
       name: 'instance_title',
@@ -322,7 +300,8 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'instance'->>'title'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -347,6 +326,7 @@
             {
               name: 'identifier_type_id',
               queryable: true,
+              hidden: true,
               valueGetter: "(SELECT array_agg((elems.value->>'identifierTypeId')::uuid) FROM jsonb_array_elements(:src__circulation__circulation_storage__request.jsonb->'instance'->'identifiers') AS elems)",
               valueFunction: '(:value)::uuid',
               property: 'identifierTypeId',
@@ -369,6 +349,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'item'->>'barcode'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -379,6 +360,8 @@
       },
       queryable: true,
       visibleByDefault: false,
+      hidden: true,
+      essential: true,
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->'item'->>'itemEffectiveLocationId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
@@ -390,6 +373,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'item'->>'itemEffectiveLocationName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -400,6 +384,16 @@
       },
       queryable: true,
       visibleByDefault: false,
+      hidden: true,
+      essential: true,
+      joinsTo: [
+        {
+          targetId: '1fdcc2e8-1ff8-4a99-b4ad-7d6bf564aec5',
+          targetField: 'id',
+          direction: 'left',
+          type: 'equality-cast-uuid',
+        },
+      ],
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->'item'->>'retrievalServicePointId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
@@ -411,6 +405,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'item'->>'retrievalServicePointName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -420,7 +415,8 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'requester'->>'firstName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -430,7 +426,8 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'requester'->>'lastName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -441,6 +438,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'requester'->>'middleName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -450,7 +448,8 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'requester'->>'barcode'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -461,6 +460,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'proxy'->>'firstName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -471,6 +471,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'proxy'->>'lastName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -481,6 +482,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'proxy'->>'middleName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -491,6 +493,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'proxy'->>'barcode'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -500,7 +503,7 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'fulfillmentPreference'",
       sourceAlias: 'src__circulation__circulation_storage__request',
       values: [
@@ -513,17 +516,7 @@
           label: 'Delivery',
         },
       ],
-    },
-    {
-      name: 'delivery_address_type_id',
-      dataType: {
-        dataType: 'rangedUUIDType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'deliveryAddressTypeId')::uuid",
-      valueFunction: '(:value)::uuid',
-      sourceAlias: 'src__circulation__circulation_storage__request',
+      essential: true,
     },
     {
       name: 'request_expiration_date',
@@ -534,6 +527,7 @@
       visibleByDefault: false,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'requestExpirationDate'",
       sourceAlias: 'src__circulation__circulation_storage__request',
+      essential: true,
     },
     {
       name: 'hold_shelf_expiration_date',
@@ -544,6 +538,7 @@
       visibleByDefault: false,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'holdShelfExpirationDate'",
       sourceAlias: 'src__circulation__circulation_storage__request',
+      essential: true,
     },
     {
       name: 'pickup_service_point_id',
@@ -555,6 +550,16 @@
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->>'pickupServicePointId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
+      hidden: true,
+      essential: true,
+      joinsTo: [
+        {
+          targetId: '1fdcc2e8-1ff8-4a99-b4ad-7d6bf564aec5',
+          targetField: 'id',
+          direction: 'left',
+          type: 'equality-cast-uuid',
+        },
+      ],
     },
     {
       name: 'metadata_created_date',
@@ -573,6 +578,15 @@
       },
       queryable: true,
       visibleByDefault: false,
+      hidden: true,
+      joinsTo: [
+        {
+          targetId: 'f2615ea6-450b-425d-804d-6a495afd9308',
+          targetField: 'id',
+          direction: 'left',
+          type: 'equality-cast-uuid',
+        },
+      ],
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->'metadata'->>'createdByUserId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
@@ -604,6 +618,15 @@
       },
       queryable: true,
       visibleByDefault: false,
+      hidden: true,
+      joinsTo: [
+        {
+          targetId: 'f2615ea6-450b-425d-804d-6a495afd9308',
+          targetField: 'id',
+          direction: 'left',
+          type: 'equality-cast-uuid',
+        },
+      ],
       valueGetter: "(:src__circulation__circulation_storage__request.jsonb->'metadata'->>'updatedByUserId')::uuid",
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__circulation__circulation_storage__request',
@@ -632,74 +655,13 @@
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
     {
-      name: 'print_details_print_count',
-      dataType: {
-        dataType: 'integerType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: "(:src__circulation__circulation_storage__request.jsonb->'printDetails'->>'printCount')::integer",
-      valueFunction: '(:value)::integer',
-      sourceAlias: 'src__circulation__circulation_storage__request',
-    },
-    {
-      name: 'print_details_requester_id',
-      dataType: {
-        dataType: 'rangedUUIDType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: "(:src__circulation__circulation_storage__request.jsonb->'printDetails'->>'requesterId')::uuid",
-      valueFunction: '(:value)::uuid',
-      sourceAlias: 'src__circulation__circulation_storage__request',
-    },
-    {
-      name: 'print_details_is_printed',
-      dataType: {
-        dataType: 'booleanType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      values: [
-        {
-          value: 'true',
-          label: 'True',
-        },
-        {
-          value: 'false',
-          label: 'False',
-        },
-      ],
-      valueGetter: ":src__circulation__circulation_storage__request.jsonb->'printDetails'->>'isPrinted'",
-      sourceAlias: 'src__circulation__circulation_storage__request',
-    },
-    {
-      name: 'print_details_print_event_date',
-      dataType: {
-        dataType: 'dateTimeType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: ":src__circulation__circulation_storage__request.jsonb->'printDetails'->>'printEventDate'",
-      sourceAlias: 'src__circulation__circulation_storage__request',
-    },
-    {
-      name: 'awaiting_pickup_request_closed_date',
-      dataType: {
-        dataType: 'dateTimeType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'awaitingPickupRequestClosedDate'",
-      sourceAlias: 'src__circulation__circulation_storage__request',
-    },
-    {
       name: 'search_index_call_number_components_call_number',
       dataType: {
         dataType: 'stringType',
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'searchIndex'->'callNumberComponents'->>'callNumber'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -710,6 +672,7 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'searchIndex'->'callNumberComponents'->>'prefix'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -720,17 +683,8 @@
       },
       queryable: true,
       visibleByDefault: false,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'searchIndex'->'callNumberComponents'->>'suffix'",
-      sourceAlias: 'src__circulation__circulation_storage__request',
-    },
-    {
-      name: 'search_index_shelving_order',
-      dataType: {
-        dataType: 'stringType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: ":src__circulation__circulation_storage__request.jsonb->'searchIndex'->>'shelvingOrder'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
     {
@@ -739,7 +693,8 @@
         dataType: 'stringType',
       },
       queryable: true,
-      visibleByDefault: false,
+      visibleByDefault: true,
+      essential: true,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->'searchIndex'->>'pickupServicePointName'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
@@ -752,26 +707,6 @@
       visibleByDefault: false,
       valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'itemLocationCode'",
       sourceAlias: 'src__circulation__circulation_storage__request',
-    },
-    {
-      name: 'is_dcb_re_request_cancellation',
-      dataType: {
-        dataType: 'booleanType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: ":src__circulation__circulation_storage__request.jsonb->>'isDcbReRequestCancellation'",
-      sourceAlias: 'src__circulation__circulation_storage__request',
-      values: [
-        {
-          value: 'true',
-          label: 'True',
-        },
-        {
-          value: 'false',
-          label: 'False',
-        },
-      ],
     },
     {
       name: 'jsonb',

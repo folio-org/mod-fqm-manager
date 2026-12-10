@@ -136,7 +136,7 @@ class RequestCollectionAnalysisEntityTypeTest {
     assertTrue(translations.has(TRANSLATION_PREFIX), "Missing entity type name translation");
     assertTrue(translations.has(TRANSLATION_PREFIX + "._description"), "Missing description translation");
     assertTrue(
-      translations.get(TRANSLATION_PREFIX + "._description").asString().contains("one row per request"),
+      translations.get(TRANSLATION_PREFIX + "._description").asString().contains("each record is a request"),
       "Description must state the row grain"
     );
     for (String alias : EXPECTED_ALIASES) {

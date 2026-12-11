@@ -15,6 +15,7 @@
 - [MODFQMMGR-1223](https://folio-org.atlassian.net/browse/MODFQMMGR-1223) Fix memory leak in `EntityTypePermissionsAspect`
 - [MODFQMMGR-1190](https://folio-org.atlassian.net/browse/MODFQMMGR-1190) Support MARC leader byte-position querying and retrieval
 - [MODFQMMGR-1224](https://folio-org.atlassian.net/browse/MODFQMMGR-1224) Support MARC control-field byte-position querying and retrieval (e.g. `marc_008_p06`, `marc_006_p00`)
+- [MODFQMMGR-1181](https://folio-org.atlassian.net/browse/MODFQMMGR-1181) Add `composite_request_collection_analysis` composite entity type (one row per request, with current requester, patron group, instance, holdings, optional item, service points, cancellation reason and created/updated-by users)
 
 # 4.1.x - Trillium
 

@@ -13,6 +13,7 @@
     'users.collection.get',
     'accounts.collection.get', // for open_fees_fines_count
     'circulation.loans.collection.get', // for open_loans_count
+    'circulation-storage.requests.collection.get', // for open_requests_count and has_open_transactions
     'patron-blocks.automated-patron-blocks.collection.get', // for automated_blocks_count
   ],
   defaultSort: [

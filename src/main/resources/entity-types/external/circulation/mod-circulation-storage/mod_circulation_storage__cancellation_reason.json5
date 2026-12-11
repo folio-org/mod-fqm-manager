@@ -41,7 +41,13 @@
       visibleByDefault: false,
       valueGetter: ":src__circulation__circulation_storage__cancellation_reason.jsonb->>'name'",
       sourceAlias: 'src__circulation__circulation_storage__cancellation_reason',
+      valueSourceApi: {
+        path: 'cancellation-reason-storage/cancellation-reasons',
+        valueJsonPath: '$.cancellationReasons.*.id',
+        labelJsonPath: '$.cancellationReasons.*.name',
+      },
       essential: true,
+      idColumnName: 'id',
     },
     {
       name: 'jsonb',

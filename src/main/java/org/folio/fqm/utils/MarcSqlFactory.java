@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -15,6 +16,7 @@ import org.folio.fql.model.FqlCondition;
 import org.folio.fql.model.field.MarcFieldName;
 import org.folio.fql.service.MarcFieldFactory;
 import org.folio.fqm.exception.InvalidEntityTypeDefinitionException;
+import org.folio.fqm.exception.InvalidFqlException;
 import org.folio.querytool.domain.dto.EntityType;
 import org.folio.querytool.domain.dto.EntityTypeColumn;
 import org.folio.querytool.domain.dto.Field;
@@ -35,11 +37,12 @@ import org.folio.querytool.domain.dto.Field;
  */
 @UtilityClass
 public class MarcSqlFactory {
-
+  private static final int MAX_LEADER_POSITION = 22;
+  private static final Set<String> POSITION_QUERY_TAGS = Set.of("006", "007", "008");
   private static final String MARC_INDEXERS_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers";
   private static final String MARC_INDEXERS_LEADER_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers_leader";
   // The leader columns stored by marc_indexers_leader, in order, with the inclusive position range each holds.
-  // Position 23 is not stored.
+  // Position 23 is not stored; queries targeting it or beyond are rejected early in createSyntheticColumn.
   private static final List<LeaderColumn> LEADER_COLUMNS = List.of(
     new LeaderColumn("p_00_04", 0, 4),
     new LeaderColumn("p_05", 5, 5),
@@ -62,14 +65,18 @@ public class MarcSqlFactory {
     Pattern.compile("FROM\\s+(?<table>\\S+)\\s+marc", Pattern.CASE_INSENSITIVE);
 
   public static EntityType addSyntheticColumns(EntityType entityType, String rawQuery, String tenantId) {
-    return addSyntheticColumns(entityType, MarcFieldFactory.getReferencedMarcFieldNames(rawQuery), tenantId);
+    return addSyntheticColumns(entityType, MarcFieldFactory.getReferencedMarcFieldNames(rawQuery), tenantId, rawQuery);
   }
 
   public static EntityType addSyntheticColumns(EntityType entityType, FqlCondition<?> condition, String tenantId) {
-    return addSyntheticColumns(entityType, MarcFieldFactory.getReferencedMarcFieldNames(condition), tenantId);
+    return addSyntheticColumns(entityType, MarcFieldFactory.getReferencedMarcFieldNames(condition), tenantId, condition.toString());
   }
 
   public static EntityType addSyntheticColumns(EntityType entityType, Collection<String> fieldNames, String tenantId) {
+    return addSyntheticColumns(entityType, fieldNames, tenantId, null);
+  }
+
+  private static EntityType addSyntheticColumns(EntityType entityType, Collection<String> fieldNames, String tenantId, String queryContext) {
     if (fieldNames == null || fieldNames.isEmpty() || entityType.getColumns() == null) {
       return entityType;
     }
@@ -84,7 +91,7 @@ public class MarcSqlFactory {
         continue;
       }
 
-      createSyntheticColumn(entityType, fieldName, tenantId).ifPresent(column -> {
+      createSyntheticColumn(entityType, fieldName, tenantId, queryContext).ifPresent(column -> {
         updatedColumns.add(column);
         existingFieldNames.add(fieldName);
       });
@@ -94,6 +101,10 @@ public class MarcSqlFactory {
   }
 
   public static Optional<EntityTypeColumn> createSyntheticColumn(EntityType entityType, String fieldName, String tenantId) {
+    return createSyntheticColumn(entityType, fieldName, tenantId, null);
+  }
+
+  private static Optional<EntityTypeColumn> createSyntheticColumn(EntityType entityType, String fieldName, String tenantId, String queryContext) {
     Optional<MarcFieldName> parsedField = MarcFieldFactory.parse(fieldName);
     Optional<EntityTypeColumn> placeholder =
       parsedField.flatMap(field -> MarcFieldFactory.findMarcPlaceholder(entityType, field));
@@ -103,6 +114,19 @@ public class MarcSqlFactory {
     }
 
     MarcFieldName marcField = parsedField.get();
+    if (marcField.isPositionTarget() && !marcField.isLeader() && !POSITION_QUERY_TAGS.contains(marcField.tag())) {
+      throw new InvalidFqlException(
+        queryContext != null ? queryContext : fieldName,
+        Map.of(fieldName, "Byte-position queries are supported only for MARC fields 006, 007, 008, and LDR; '"
+          + marcField.tag() + "' does not support byte-position access")
+      );
+    }
+    if (marcField.isLeader() && marcField.endPosition() > MAX_LEADER_POSITION) {
+      throw new InvalidFqlException(
+        queryContext != null ? queryContext : fieldName,
+        Map.of(fieldName, "MARC leader (LDR) positions beyond 22 are not stored; valid positions are 00-22")
+      );
+    }
     EntityTypeColumn marcPlaceholder = placeholder.get();
     if (StringUtils.isBlank(marcPlaceholder.getValueGetter())) {
       throw new InvalidEntityTypeDefinitionException(
@@ -198,18 +222,21 @@ public class MarcSqlFactory {
 
   private static String buildControlFieldPositionValueGetter(MarcFieldName marcField, String marcIdGetter, String tenantId) {
     String positionExpr = controlFieldPositionExpression(marcField);
-    // DISTINCT collapses duplicate bytes from repeatable fields (e.g. multiple 006s with the same byte at p00).
+    // 006 and 007 are repeatable: preserve all values so callers can see each field instance individually.
+    // 008 is non-repeatable: DISTINCT collapses any indexer-level duplicates for a single field occurrence.
     // FILTER (WHERE IS NOT NULL) excludes null marc.value rows while keeping empty-string results so callers
     // can distinguish [] (no field) from [""] (field present but shorter than the queried position).
+    boolean repeatable = "006".equals(marcField.tag()) || "007".equals(marcField.tag());
+    String aggregation = repeatable ? "jsonb_agg(%s)" : "jsonb_agg(DISTINCT %s)";
     return """
       (
-        SELECT COALESCE(jsonb_agg(DISTINCT %s) FILTER (WHERE %s IS NOT NULL), '[]'::jsonb)
+        SELECT COALESCE(%s FILTER (WHERE %s IS NOT NULL), '[]'::jsonb)
         FROM %s marc
         WHERE marc.marc_id = %s
           AND marc.field_no = '%s'
       )
     """.formatted(
-      positionExpr,
+      aggregation.formatted(positionExpr),
       positionExpr,
       interpolateTenant(MARC_INDEXERS_VIEW, tenantId),
       marcIdGetter,
@@ -229,8 +256,8 @@ public class MarcSqlFactory {
   /**
    * SQL expression for a leader position or range. Resolves to the stored column when the range aligns with one
    * exactly (e.g. {@code marc.p_06}, {@code marc.p_00_04}); otherwise substrings the concatenation of all stored
-   * columns, so ranges crossing column boundaries (or within a grouped column) work too. Positions past 22 fall
-   * outside the concatenation and yield {@code ''}.
+   * columns, so ranges crossing column boundaries (or within a grouped column) work too. Callers must ensure
+   * {@code endPosition <= 22}; positions past 22 are rejected in {@link #createSyntheticColumn}.
    */
   private static String leaderPositionExpression(MarcFieldName marcField) {
     int start = marcField.position();

@@ -1721,8 +1721,9 @@ class FqlToSqlConverterServiceTest {
   @Test
   void shouldRejectLeaderPositionAtOrBeyond23() {
     for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p24", "marc_ldr_p22_23")) {
-      assertThrows(InvalidFqlException.class,
-        () -> MarcSqlFactory.addSyntheticColumns(entityType, List.of(fieldName), "diku"),
+        var fieldNames = List.of(fieldName);
+        assertThrows(InvalidFqlException.class,
+        () -> MarcSqlFactory.addSyntheticColumns(entityType, fieldNames, "diku"),
         "Expected rejection for " + fieldName);
     }
   }

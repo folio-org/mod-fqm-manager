@@ -64,14 +64,18 @@ public class MarcSqlFactory {
     Pattern.compile("FROM\\s+(?<table>\\S+)\\s+marc", Pattern.CASE_INSENSITIVE);
 
   public static EntityType addSyntheticColumns(EntityType entityType, String rawQuery, String tenantId) {
-    return addSyntheticColumns(entityType, MarcFieldFactory.getReferencedMarcFieldNames(rawQuery), tenantId);
+    return addSyntheticColumns(entityType, MarcFieldFactory.getReferencedMarcFieldNames(rawQuery), tenantId, rawQuery);
   }
 
   public static EntityType addSyntheticColumns(EntityType entityType, FqlCondition<?> condition, String tenantId) {
-    return addSyntheticColumns(entityType, MarcFieldFactory.getReferencedMarcFieldNames(condition), tenantId);
+    return addSyntheticColumns(entityType, MarcFieldFactory.getReferencedMarcFieldNames(condition), tenantId, condition.toString());
   }
 
   public static EntityType addSyntheticColumns(EntityType entityType, Collection<String> fieldNames, String tenantId) {
+    return addSyntheticColumns(entityType, fieldNames, tenantId, null);
+  }
+
+  private static EntityType addSyntheticColumns(EntityType entityType, Collection<String> fieldNames, String tenantId, String queryContext) {
     if (fieldNames == null || fieldNames.isEmpty() || entityType.getColumns() == null) {
       return entityType;
     }
@@ -86,7 +90,7 @@ public class MarcSqlFactory {
         continue;
       }
 
-      createSyntheticColumn(entityType, fieldName, tenantId).ifPresent(column -> {
+      createSyntheticColumn(entityType, fieldName, tenantId, queryContext).ifPresent(column -> {
         updatedColumns.add(column);
         existingFieldNames.add(fieldName);
       });
@@ -96,6 +100,10 @@ public class MarcSqlFactory {
   }
 
   public static Optional<EntityTypeColumn> createSyntheticColumn(EntityType entityType, String fieldName, String tenantId) {
+    return createSyntheticColumn(entityType, fieldName, tenantId, null);
+  }
+
+  private static Optional<EntityTypeColumn> createSyntheticColumn(EntityType entityType, String fieldName, String tenantId, String queryContext) {
     Optional<MarcFieldName> parsedField = MarcFieldFactory.parse(fieldName);
     Optional<EntityTypeColumn> placeholder =
       parsedField.flatMap(field -> MarcFieldFactory.findMarcPlaceholder(entityType, field));
@@ -107,7 +115,7 @@ public class MarcSqlFactory {
     MarcFieldName marcField = parsedField.get();
     if (marcField.isLeader() && marcField.endPosition() > MAX_LEADER_POSITION) {
       throw new InvalidFqlException(
-        fieldName,
+        queryContext != null ? queryContext : fieldName,
         Map.of(fieldName, "MARC leader (LDR) positions beyond 22 are not stored; valid positions are 00-22")
       );
     }

@@ -37,7 +37,7 @@ import org.folio.querytool.domain.dto.Field;
  */
 @UtilityClass
 public class MarcSqlFactory {
-
+  private static final int MAX_LEADER_POSITION = 22;
   private static final String MARC_INDEXERS_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers";
   private static final String MARC_INDEXERS_LEADER_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers_leader";
   // The leader columns stored by marc_indexers_leader, in order, with the inclusive position range each holds.
@@ -105,10 +105,10 @@ public class MarcSqlFactory {
     }
 
     MarcFieldName marcField = parsedField.get();
-    if (marcField.isLeader() && marcField.endPosition() >= 23) {
+    if (marcField.isLeader() && marcField.endPosition() > MAX_LEADER_POSITION) {
       throw new InvalidFqlException(
         fieldName,
-        Map.of(fieldName, "MARC leader (LDR) positions 23 and beyond are not stored; valid positions are 00–22")
+        Map.of(fieldName, "MARC leader (LDR) positions beyond 22 are not stored; valid positions are 00-22")
       );
     }
     EntityTypeColumn marcPlaceholder = placeholder.get();

@@ -38,6 +38,7 @@ import org.folio.querytool.domain.dto.Field;
 @UtilityClass
 public class MarcSqlFactory {
   private static final int MAX_LEADER_POSITION = 22;
+  private static final Set<String> POSITION_QUERY_TAGS = Set.of("006", "007", "008");
   private static final String MARC_INDEXERS_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers";
   private static final String MARC_INDEXERS_LEADER_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers_leader";
   // The leader columns stored by marc_indexers_leader, in order, with the inclusive position range each holds.
@@ -113,6 +114,13 @@ public class MarcSqlFactory {
     }
 
     MarcFieldName marcField = parsedField.get();
+    if (marcField.isPositionTarget() && !marcField.isLeader() && !POSITION_QUERY_TAGS.contains(marcField.tag())) {
+      throw new InvalidFqlException(
+        queryContext != null ? queryContext : fieldName,
+        Map.of(fieldName, "Byte-position queries are supported only for MARC fields 006, 007, 008, and LDR; '"
+          + marcField.tag() + "' does not support byte-position access")
+      );
+    }
     if (marcField.isLeader() && marcField.endPosition() > MAX_LEADER_POSITION) {
       throw new InvalidFqlException(
         queryContext != null ? queryContext : fieldName,

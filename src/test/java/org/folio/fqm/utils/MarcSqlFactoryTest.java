@@ -600,6 +600,17 @@ class MarcSqlFactoryTest {
   }
 
   @Test
+  void shouldRejectPositionQueriesOnNonSupportedControlFields() {
+    EntityType entityType = entityTypeWithMarcSupport();
+    // 001-005 and 009 parse as control fields (00x prefix) but byte-position access is only supported for 006-008.
+    for (String fieldName : List.of("marc_001_p00", "marc_003_p02", "marc_005_p00", "marc_009_p00")) {
+      assertThrows(InvalidFqlException.class,
+        () -> MarcSqlFactory.createSyntheticColumn(entityType, fieldName, "diku"),
+        "Expected rejection for " + fieldName);
+    }
+  }
+
+  @Test
   void shouldBuildLeaderQueryContext() {
     EntityType entityType = MarcSqlFactory.addSyntheticColumns(entityTypeWithMarcSupport(), List.of("marc_ldr_p17"), "diku");
 

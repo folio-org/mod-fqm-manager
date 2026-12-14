@@ -678,10 +678,14 @@ class MarcSqlFactoryTest {
     EntityTypeColumn col006 = MarcSqlFactory.createSyntheticColumn(entityType, "marc_006_p00", "diku").orElseThrow();
     assertTrue(col006.getValueGetter().contains("marc.field_no = '006'"));
     assertEquals("replace(lower(substring(marc.value from 1 for 1)), ' ', '#')", col006.getFilterValueGetter());
+    // 006 is repeatable: all values must be preserved, including duplicates from separate field instances.
+    assertFalse(col006.getValueGetter().contains("DISTINCT"), "006 aggregation must not use DISTINCT");
 
     EntityTypeColumn col007 = MarcSqlFactory.createSyntheticColumn(entityType, "marc_007_p00_01", "diku").orElseThrow();
     assertTrue(col007.getValueGetter().contains("marc.field_no = '007'"));
     assertEquals("replace(lower(substring(marc.value from 1 for 2)), ' ', '#')", col007.getFilterValueGetter());
+    // 007 is repeatable: same reasoning as 006.
+    assertFalse(col007.getValueGetter().contains("DISTINCT"), "007 aggregation must not use DISTINCT");
   }
 
   @Test

@@ -206,18 +206,21 @@ public class MarcSqlFactory {
 
   private static String buildControlFieldPositionValueGetter(MarcFieldName marcField, String marcIdGetter, String tenantId) {
     String positionExpr = controlFieldPositionExpression(marcField);
-    // DISTINCT collapses duplicate bytes from repeatable fields (e.g. multiple 006s with the same byte at p00).
+    // 006 and 007 are repeatable: preserve all values so callers can see each field instance individually.
+    // 008 is non-repeatable: DISTINCT collapses any indexer-level duplicates for a single field occurrence.
     // FILTER (WHERE IS NOT NULL) excludes null marc.value rows while keeping empty-string results so callers
     // can distinguish [] (no field) from [""] (field present but shorter than the queried position).
+    boolean repeatable = "006".equals(marcField.tag()) || "007".equals(marcField.tag());
+    String aggregation = repeatable ? "jsonb_agg(%s)" : "jsonb_agg(DISTINCT %s)";
     return """
       (
-        SELECT COALESCE(jsonb_agg(DISTINCT %s) FILTER (WHERE %s IS NOT NULL), '[]'::jsonb)
+        SELECT COALESCE(%s FILTER (WHERE %s IS NOT NULL), '[]'::jsonb)
         FROM %s marc
         WHERE marc.marc_id = %s
           AND marc.field_no = '%s'
       )
     """.formatted(
-      positionExpr,
+      aggregation.formatted(positionExpr),
       positionExpr,
       interpolateTenant(MARC_INDEXERS_VIEW, tenantId),
       marcIdGetter,

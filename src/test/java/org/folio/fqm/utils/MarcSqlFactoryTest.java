@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.folio.fql.model.ContainsCondition;
 import org.folio.fql.model.field.FqlField;
 import org.folio.fqm.exception.InvalidEntityTypeDefinitionException;
+import org.folio.fqm.exception.InvalidFqlException;
 import org.folio.fqm.utils.MarcSqlFactory.MarcQueryContext;
 import org.folio.querytool.domain.dto.EntityDataType;
 import org.folio.querytool.domain.dto.EntityType;
@@ -586,8 +587,16 @@ class MarcSqlFactoryTest {
     assertEquals("substring(%s from 11 for 5)".formatted(concatenated), leaderFilterValueGetter("marc_ldr_p10_14"));
     // Single position within a grouped column.
     assertEquals("substring(%s from 1 for 1)".formatted(concatenated), leaderFilterValueGetter("marc_ldr_p00"));
-    // Position 23 isn't stored: it falls past the concatenation and yields '' (filtered to [] on retrieval).
-    assertEquals("substring(%s from 24 for 1)".formatted(concatenated), leaderFilterValueGetter("marc_ldr_p23"));
+  }
+
+  @Test
+  void shouldRejectLeaderPositionsAtOrBeyond23() {
+    EntityType entityType = entityTypeWithMarcSupport();
+    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p24", "marc_ldr_p22_23", "marc_ldr_p23_25")) {
+      assertThrows(InvalidFqlException.class,
+        () -> MarcSqlFactory.createSyntheticColumn(entityType, fieldName, "diku"),
+        "Expected rejection for " + fieldName);
+    }
   }
 
   @Test

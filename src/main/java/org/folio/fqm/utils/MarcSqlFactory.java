@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -15,6 +16,7 @@ import org.folio.fql.model.FqlCondition;
 import org.folio.fql.model.field.MarcFieldName;
 import org.folio.fql.service.MarcFieldFactory;
 import org.folio.fqm.exception.InvalidEntityTypeDefinitionException;
+import org.folio.fqm.exception.InvalidFqlException;
 import org.folio.querytool.domain.dto.EntityType;
 import org.folio.querytool.domain.dto.EntityTypeColumn;
 import org.folio.querytool.domain.dto.Field;
@@ -39,7 +41,7 @@ public class MarcSqlFactory {
   private static final String MARC_INDEXERS_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers";
   private static final String MARC_INDEXERS_LEADER_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers_leader";
   // The leader columns stored by marc_indexers_leader, in order, with the inclusive position range each holds.
-  // Position 23 is not stored.
+  // Position 23 is not stored; queries targeting it or beyond are rejected early in createSyntheticColumn.
   private static final List<LeaderColumn> LEADER_COLUMNS = List.of(
     new LeaderColumn("p_00_04", 0, 4),
     new LeaderColumn("p_05", 5, 5),
@@ -103,6 +105,12 @@ public class MarcSqlFactory {
     }
 
     MarcFieldName marcField = parsedField.get();
+    if (marcField.isLeader() && marcField.endPosition() >= 23) {
+      throw new InvalidFqlException(
+        fieldName,
+        Map.of(fieldName, "MARC leader (LDR) positions 23 and beyond are not stored; valid positions are 00–22")
+      );
+    }
     EntityTypeColumn marcPlaceholder = placeholder.get();
     if (StringUtils.isBlank(marcPlaceholder.getValueGetter())) {
       throw new InvalidEntityTypeDefinitionException(
@@ -229,8 +237,8 @@ public class MarcSqlFactory {
   /**
    * SQL expression for a leader position or range. Resolves to the stored column when the range aligns with one
    * exactly (e.g. {@code marc.p_06}, {@code marc.p_00_04}); otherwise substrings the concatenation of all stored
-   * columns, so ranges crossing column boundaries (or within a grouped column) work too. Positions past 22 fall
-   * outside the concatenation and yield {@code ''}.
+   * columns, so ranges crossing column boundaries (or within a grouped column) work too. Callers must ensure
+   * {@code endPosition <= 22}; positions past 22 are rejected in {@link #createSyntheticColumn}.
    */
   private static String leaderPositionExpression(MarcFieldName marcField) {
     int start = marcField.position();

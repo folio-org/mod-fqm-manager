@@ -122,7 +122,7 @@ class FqlToSqlConverterServiceTest {
     entityType = MarcSqlFactory.addSyntheticColumns(entityType,
       List.of("marc_245_a", "marc_245", "marc_245_ind1", "marc_245_ind1_7_a", "marc_245_ind1_blank_a",
         "marc_245_ind1_1_ind2_2_a", "marc_245_ind1_1_ind2", "marc_245_ind2_1_ind1", "marc_ldr_p06", "marc_ldr_p00_04",
-        "marc_ldr_p05_07", "marc_ldr_p23", "marc_008_p06", "marc_008_p35_37"), "diku");
+        "marc_ldr_p05_07", "marc_008_p06", "marc_008_p35_37"), "diku");
   }
 
   static Condition trueCondition = trueCondition();
@@ -1719,9 +1719,12 @@ class FqlToSqlConverterServiceTest {
   }
 
   @Test
-  void shouldTreatEmptyMarcLeaderPositionAsNoValue() {
-    assertTrue(renderMarcCondition("""
-      {"marc_ldr_p23": {"$eq": ""}}""").contains("from 24 for 1) <> '' and substring("));
+  void shouldRejectLeaderPositionAtOrBeyond23() {
+    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p24", "marc_ldr_p22_23")) {
+      assertThrows(InvalidFqlException.class,
+        () -> MarcSqlFactory.addSyntheticColumns(entityType, List.of(fieldName), "diku"),
+        "Expected rejection for " + fieldName);
+    }
   }
 
   @Test
@@ -1779,12 +1782,11 @@ class FqlToSqlConverterServiceTest {
 
   @Test
   void shouldGenerateMarcLeaderEmptyCondition() {
-    // Position 23 isn't stored, so it resolves to an always-empty substring rather than an error.
     String rendered = renderMarcCondition("""
-      {"marc_ldr_p23": {"$empty": true}}""");
+      {"marc_ldr_p06": {"$empty": true}}""");
 
     assertTrue(rendered.contains("not (exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers_leader marc"));
-    assertTrue(rendered.contains("from 24 for 1) <> ''"));
+    assertTrue(rendered.contains("marc.p_06 <> ''"));
   }
 
   @Test

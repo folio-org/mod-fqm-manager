@@ -182,7 +182,8 @@ public class FromClauseUtils {
         columnB,
         sourceB,
         parentSource.getOverrideJoinDirection(),
-        parentSource.getAdditionalJoinCondition()
+        parentSource.getAdditionalJoinCondition(),
+        BooleanUtils.isTrue(parentSource.getCascadeJoinDirection())
       )
     );
   }
@@ -194,7 +195,8 @@ public class FromClauseUtils {
     EntityTypeColumn columnB,
     EntityTypeSourceDatabase sourceB,
     JoinDirection overrideJoinDirection,
-    String additionalJoinCondition
+    String additionalJoinCondition,
+    boolean cascadeJoinDirection
   ) {
     public NecessaryJoin flip() {
       return new NecessaryJoin(
@@ -202,8 +204,9 @@ public class FromClauseUtils {
         sourceB,
         columnA,
         sourceA,
-        SourceUtils.flipDirection(overrideJoinDirection),
-        additionalJoinCondition
+        cascadeJoinDirection ? overrideJoinDirection : SourceUtils.flipDirection(overrideJoinDirection),
+        additionalJoinCondition,
+        cascadeJoinDirection
       );
     }
 

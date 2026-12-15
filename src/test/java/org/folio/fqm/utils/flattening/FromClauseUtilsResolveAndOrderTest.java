@@ -57,7 +57,7 @@ class FromClauseUtilsResolveAndOrderTest {
   }
 
   static NecessaryJoin join(String source1, String source2) {
-    return new NecessaryJoin(column(source1), source(source1), column(source2), source(source2), null, null);
+    return new NecessaryJoin(column(source1), source(source1), column(source2), source(source2), null, null, false);
   }
 
   static List<Arguments> resolutionOrderTestCases() {
@@ -118,7 +118,8 @@ class FromClauseUtilsResolveAndOrderTest {
             join.columnB(),
             normalizedSources.get(join.sourceB().getAlias()),
             join.overrideJoinDirection(),
-            join.additionalJoinCondition()
+            join.additionalJoinCondition(),
+            join.cascadeJoinDirection()
           )
         )
         .distinct()

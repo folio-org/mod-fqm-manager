@@ -349,6 +349,7 @@ public class SourceUtils {
       .type(source.getType())
       .alias(renamedAliases.get(source.getAlias()))
       .overrideJoinDirection(source.getOverrideJoinDirection())
+      .cascadeJoinDirection(getCascadeJoinDirection(sourceFromParent, source))
       .additionalJoinCondition(injectSourceAliasIntoAdditionalJoinCondition(source.getAdditionalJoinCondition(), renamedAliases))
       .sourceField(
         Optional

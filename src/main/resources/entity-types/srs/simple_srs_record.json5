@@ -31,6 +31,7 @@
       queryable: true,
       visibleByDefault: false,
       essential: true,
+      hidden: true,
       valueGetter: ':record_lb.id',
     },
     {
@@ -73,7 +74,7 @@
       queryable: true,
       visibleByDefault: true,
       essential: false,
-      valueGetter: ':record_lb.record_type',
+      valueGetter: ':record_lb.record_type::text',
       values: [
         {
           value: 'EDIFACT',
@@ -101,6 +102,7 @@
       queryable: true,
       visibleByDefault: false,
       essential: true,
+      hidden: true,
       valueGetter: ':record_lb.external_id',
       sourceAlias: 'record_lb',
       joinsTo: [
@@ -126,7 +128,7 @@
       queryable: true,
       visibleByDefault: true,
       essential: true,
-      valueGetter: ':record_lb.state',
+      valueGetter: ':record_lb.state::text',
       values: [
         {
           value: 'ACTUAL',
@@ -213,9 +215,9 @@
       dataType: {
         dataType: 'dateTimeType',
       },
-      queryable: true,
+      queryable: false,
       visibleByDefault: false,
-      essential: true,
+      essential: false,
       valueGetter: ':record_lb.created_date',
       valueFunction: '(:value)::timestamp',
     },
@@ -250,11 +252,11 @@
         dataType: 'dateTimeType',
       },
       isIdColumn: false,
-      queryable: true,
+      queryable: false,
       visibleByDefault: false,
       valueGetter: ':record_lb.updated_date',
       valueFunction: '(:value)::timestamp',
-      essential: true,
+      essential: false,
     },
     {
       name: 'external_hrid',
@@ -265,6 +267,26 @@
       visibleByDefault: true,
       essential: true,
       valueGetter: ':record_lb.external_hrid',
+    },
+    {
+      name: 'marc',
+      labelAlias: 'MARC',
+      dataType: {
+        dataType: 'marcType',
+      },
+      // Not directly queryable: this is an internal capability placeholder, not a user-facing field. Concrete
+      // MARC selectors (e.g. marc_245_a) are synthesized as their own queryable columns at query time.
+      queryable: false,
+      hidden: true,
+      visibleByDefault: false,
+      // Required for composite MARC support; do not remove. See MarcPlaceholderDefinitionTest.
+      essential: true,
+      // Correlation key for marc_indexers. marc_indexers.marc_id stores records_lb.id (the per-generation
+      // id), NOT matched_id, and only the most recent generation is indexed. Joining on id is correct for
+      // edited (multi-generation) records and is consistent with how the MARC content blob is correlated
+      // (record_lb.id = marc_record_lb.id). Using matched_id would only match never-edited (generation-0)
+      // records where id == matched_id.
+      valueGetter: ':record_lb.id',
     },
     {
       name: 'content',

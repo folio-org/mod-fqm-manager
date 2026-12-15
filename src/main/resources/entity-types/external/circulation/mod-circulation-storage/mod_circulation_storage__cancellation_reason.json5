@@ -1,0 +1,65 @@
+{
+  id: 'c2eb70b0-9391-5015-8ed6-b3e01adeefe8',
+  name: 'mod_circulation_storage__cancellation_reason',
+  private: true,
+  sources: [
+    {
+      type: 'db',
+      alias: 'src__circulation__circulation_storage__cancellation_reason',
+      target: 'src__circulation__circulation_storage__cancellation_reason',
+    },
+  ],
+  requiredPermissions: [
+    'circulation-storage.cancellation-reasons.collection.get',
+  ],
+  defaultSort: [
+    {
+      columnName: 'id',
+      direction: 'ASC',
+    },
+  ],
+  columns: [
+    {
+      name: 'id',
+      dataType: {
+        dataType: 'rangedUUIDType',
+      },
+      queryable: true,
+      visibleByDefault: false,
+      isIdColumn: true,
+      valueGetter: "(:src__circulation__circulation_storage__cancellation_reason.jsonb->>'id')::uuid",
+      valueFunction: '(:value)::uuid',
+      sourceAlias: 'src__circulation__circulation_storage__cancellation_reason',
+      essential: true,
+    },
+    {
+      name: 'name',
+      dataType: {
+        dataType: 'stringType',
+      },
+      queryable: true,
+      visibleByDefault: false,
+      valueGetter: ":src__circulation__circulation_storage__cancellation_reason.jsonb->>'name'",
+      sourceAlias: 'src__circulation__circulation_storage__cancellation_reason',
+      valueSourceApi: {
+        path: 'cancellation-reason-storage/cancellation-reasons',
+        valueJsonPath: '$.cancellationReasons.*.id',
+        labelJsonPath: '$.cancellationReasons.*.name',
+      },
+      essential: true,
+      idColumnName: 'id',
+    },
+    {
+      name: 'jsonb',
+      dataType: {
+        dataType: 'stringType',
+      },
+      isIdColumn: false,
+      essential: true,
+      hidden: true,
+      queryable: false,
+      visibleByDefault: false,
+      valueGetter: ':src__circulation__circulation_storage__cancellation_reason.jsonb::text',
+    },
+  ],
+}

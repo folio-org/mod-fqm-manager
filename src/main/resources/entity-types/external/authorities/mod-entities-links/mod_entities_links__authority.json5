@@ -78,7 +78,7 @@
       },
       queryable: true,
       visibleByDefault: true,
-      valueGetter: 'lower(:sourceAlias.heading)',
+      valueGetter: ':sourceAlias.heading',
       sourceAlias: 'src__authorities__entities_links__authority',
       valueFunction: 'lower(:value)',
     },
@@ -89,146 +89,14 @@
       },
       queryable: true,
       visibleByDefault: true,
-      valueGetter: ':sourceAlias.heading_type',
+      valueGetter: '(SELECT heading_type.name FROM ${tenant_id}_mod_fqm_manager.src__authorities__entities_links__authority_heading_type heading_type WHERE heading_type.code = :sourceAlias.heading_type)',
       sourceAlias: 'src__authorities__entities_links__authority',
-      values: [
-        {
-          value: 'personalName',
-          label: 'Personal name',
-        },
-        {
-          value: 'personalNameTitle',
-          label: 'Personal name title',
-        },
-        {
-          value: 'corporateName',
-          label: 'Corporate name',
-        },
-        {
-          value: 'corporateNameTitle',
-          label: 'Corporate name title',
-        },
-        {
-          value: 'meetingName',
-          label: 'Meeting name',
-        },
-        {
-          value: 'meetingNameTitle',
-          label: 'Meeting name title',
-        },
-        {
-          value: 'uniformTitle',
-          label: 'Uniform title',
-        },
-        {
-          value: 'namedEvent',
-          label: 'Named event',
-        },
-        {
-          value: 'topicalTerm',
-          label: 'Topical term',
-        },
-        {
-          value: 'geographicName',
-          label: 'Geographic name',
-        },
-        {
-          value: 'genreTerm',
-          label: 'Genre term',
-        },
-        {
-          value: 'chronTerm',
-          label: 'Chron term',
-        },
-        {
-          value: 'mediumPerfTerm',
-          label: 'Medium perf term',
-        },
-        {
-          value: 'generalSubdivision',
-          label: 'General subdivision',
-        },
-        {
-          value: 'geographicSubdivision',
-          label: 'Geographic subdivision',
-        },
-        {
-          value: 'chronSubdivision',
-          label: 'Chron subdivision',
-        },
-        {
-          value: 'formSubdivision',
-          label: 'Form subdivision',
-        },
-        {
-          value: 'personalNameTrunc',
-          label: 'Personal name trunc',
-        },
-        {
-          value: 'personalNameTitleTrunc',
-          label: 'Personal name title trunc',
-        },
-        {
-          value: 'corporateNameTrunc',
-          label: 'Corporate name trunc',
-        },
-        {
-          value: 'corporateNameTitleTrunc',
-          label: 'Corporate name title trunc',
-        },
-        {
-          value: 'meetingNameTrunc',
-          label: 'Meeting name trunc',
-        },
-        {
-          value: 'meetingNameTitleTrunc',
-          label: 'Meeting name title trunc',
-        },
-        {
-          value: 'uniformTitleTrunc',
-          label: 'Uniform title trunc',
-        },
-        {
-          value: 'topicalTermTrunc',
-          label: 'Topical term trunc',
-        },
-        {
-          value: 'geographicNameTrunc',
-          label: 'Geographic name trunc',
-        },
-        {
-          value: 'genreTermTrunc',
-          label: 'Genre term trunc',
-        },
-        {
-          value: 'namedEventTrunc',
-          label: 'Named event trunc',
-        },
-        {
-          value: 'chronTermTrunc',
-          label: 'Chron term trunc',
-        },
-        {
-          value: 'mediumPerfTermTrunc',
-          label: 'Medium perf term trunc',
-        },
-        {
-          value: 'generalSubdivisionTrunc',
-          label: 'General subdivision trunc',
-        },
-        {
-          value: 'geographicSubdivisionTrunc',
-          label: 'Geographic subdivision trunc',
-        },
-        {
-          value: 'chronSubdivisionTrunc',
-          label: 'Chron subdivision trunc',
-        },
-        {
-          value: 'formSubdivisionTrunc',
-          label: 'Form subdivision trunc',
-        },
-      ],
+      filterValueGetter: 'lower(:sourceAlias.heading_type)',
+      valueFunction: 'lower(:value)',
+      source: {
+        entityTypeId: '8629d062-2878-5803-b8bf-f08fb1b00d31',
+        columnName: 'name',
+      },
     },
     {
       name: 'subject_heading_code',
@@ -261,147 +129,13 @@
             {
               name: 'heading_type',
               queryable: true,
-              values: [
-                {
-                  value: 'personalName',
-                  label: 'Personal name',
-                },
-                {
-                  value: 'personalNameTitle',
-                  label: 'Personal name title',
-                },
-                {
-                  value: 'corporateName',
-                  label: 'Corporate name',
-                },
-                {
-                  value: 'corporateNameTitle',
-                  label: 'Corporate name title',
-                },
-                {
-                  value: 'meetingName',
-                  label: 'Meeting name',
-                },
-                {
-                  value: 'meetingNameTitle',
-                  label: 'Meeting name title',
-                },
-                {
-                  value: 'uniformTitle',
-                  label: 'Uniform title',
-                },
-                {
-                  value: 'namedEvent',
-                  label: 'Named event',
-                },
-                {
-                  value: 'topicalTerm',
-                  label: 'Topical term',
-                },
-                {
-                  value: 'geographicName',
-                  label: 'Geographic name',
-                },
-                {
-                  value: 'genreTerm',
-                  label: 'Genre term',
-                },
-                {
-                  value: 'chronTerm',
-                  label: 'Chron term',
-                },
-                {
-                  value: 'mediumPerfTerm',
-                  label: 'Medium perf term',
-                },
-                {
-                  value: 'generalSubdivision',
-                  label: 'General subdivision',
-                },
-                {
-                  value: 'geographicSubdivision',
-                  label: 'Geographic subdivision',
-                },
-                {
-                  value: 'chronSubdivision',
-                  label: 'Chron subdivision',
-                },
-                {
-                  value: 'formSubdivision',
-                  label: 'Form subdivision',
-                },
-                {
-                  value: 'personalNameTrunc',
-                  label: 'Personal name trunc',
-                },
-                {
-                  value: 'personalNameTitleTrunc',
-                  label: 'Personal name title trunc',
-                },
-                {
-                  value: 'corporateNameTrunc',
-                  label: 'Corporate name trunc',
-                },
-                {
-                  value: 'corporateNameTitleTrunc',
-                  label: 'Corporate name title trunc',
-                },
-                {
-                  value: 'meetingNameTrunc',
-                  label: 'Meeting name trunc',
-                },
-                {
-                  value: 'meetingNameTitleTrunc',
-                  label: 'Meeting name title trunc',
-                },
-                {
-                  value: 'uniformTitleTrunc',
-                  label: 'Uniform title trunc',
-                },
-                {
-                  value: 'topicalTermTrunc',
-                  label: 'Topical term trunc',
-                },
-                {
-                  value: 'geographicNameTrunc',
-                  label: 'Geographic name trunc',
-                },
-                {
-                  value: 'genreTermTrunc',
-                  label: 'Genre term trunc',
-                },
-                {
-                  value: 'namedEventTrunc',
-                  label: 'Named event trunc',
-                },
-                {
-                  value: 'chronTermTrunc',
-                  label: 'Chron term trunc',
-                },
-                {
-                  value: 'mediumPerfTermTrunc',
-                  label: 'Medium perf term trunc',
-                },
-                {
-                  value: 'generalSubdivisionTrunc',
-                  label: 'General subdivision trunc',
-                },
-                {
-                  value: 'geographicSubdivisionTrunc',
-                  label: 'Geographic subdivision trunc',
-                },
-                {
-                  value: 'chronSubdivisionTrunc',
-                  label: 'Chron subdivision trunc',
-                },
-                {
-                  value: 'formSubdivisionTrunc',
-                  label: 'Form subdivision trunc',
-                },
-              ],
+              source: {
+                entityTypeId: '8629d062-2878-5803-b8bf-f08fb1b00d31',
+                columnName: 'name',
+              },
               valueGetter: "(SELECT array_agg(elems.value->>'headingType') FROM jsonb_array_elements(:sourceAlias.sft_headings) AS elems)",
-              filterValueGetter: "(SELECT array_agg(elems.value->>'headingType') FROM jsonb_array_elements(:sourceAlias.sft_headings) AS elems)",
-              valueFunction: ':value',
+              filterValueGetter: "(SELECT array_agg(lower(elems.value->>'headingType')) FROM jsonb_array_elements(:sourceAlias.sft_headings) AS elems)",
+              valueFunction: 'lower(:value)',
               property: 'headingType',
               dataType: {
                 dataType: 'stringType',
@@ -409,7 +143,7 @@
             },
             {
               name: 'relationship_type',
-              queryable: true,
+              queryable: false,
               values: [
                 {
                   value: 'BROADER_TERM',
@@ -428,12 +162,16 @@
                   label: 'Later heading',
                 },
               ],
-              valueGetter: "(SELECT array_agg(elems.value->>'relationshipType') FROM jsonb_array_elements(:sourceAlias.sft_headings) AS elems)",
-              filterValueGetter: "(SELECT array_agg(elems.value->>'relationshipType') FROM jsonb_array_elements(:sourceAlias.sft_headings) AS elems)",
-              valueFunction: ':value',
+              hidden: true,
+              valueGetter: "(SELECT array_agg(relationship_types.value) FROM jsonb_array_elements(:sourceAlias.sft_headings) AS elems CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(elems.value->'relationshipType', '[]'::jsonb)) AS relationship_types(value))",
+              filterValueGetter: "(SELECT array_agg(lower(relationship_types.value)) FROM jsonb_array_elements(:sourceAlias.sft_headings) AS elems CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(elems.value->'relationshipType', '[]'::jsonb)) AS relationship_types(value))",
+              valueFunction: 'lower(:value)',
               property: 'relationshipType',
               dataType: {
-                dataType: 'stringType',
+                dataType: 'arrayType',
+                itemDataType: {
+                  dataType: 'stringType',
+                },
               },
             },
           ],
@@ -441,7 +179,7 @@
       },
       queryable: false,
       visibleByDefault: false,
-      valueGetter: '(:sourceAlias.sft_headings)::text',
+      valueGetter: "(SELECT jsonb_agg(elems.value || jsonb_build_object('headingType', ht.name)) FROM jsonb_array_elements(:sourceAlias.sft_headings) AS elems LEFT JOIN ${tenant_id}_mod_fqm_manager.src__authorities__entities_links__authority_heading_type ht ON ht.code = elems.value->>'headingType')::text",
       sourceAlias: 'src__authorities__entities_links__authority',
     },
     {
@@ -465,147 +203,13 @@
             {
               name: 'heading_type',
               queryable: true,
-              values: [
-                {
-                  value: 'personalName',
-                  label: 'Personal name',
-                },
-                {
-                  value: 'personalNameTitle',
-                  label: 'Personal name title',
-                },
-                {
-                  value: 'corporateName',
-                  label: 'Corporate name',
-                },
-                {
-                  value: 'corporateNameTitle',
-                  label: 'Corporate name title',
-                },
-                {
-                  value: 'meetingName',
-                  label: 'Meeting name',
-                },
-                {
-                  value: 'meetingNameTitle',
-                  label: 'Meeting name title',
-                },
-                {
-                  value: 'uniformTitle',
-                  label: 'Uniform title',
-                },
-                {
-                  value: 'namedEvent',
-                  label: 'Named event',
-                },
-                {
-                  value: 'topicalTerm',
-                  label: 'Topical term',
-                },
-                {
-                  value: 'geographicName',
-                  label: 'Geographic name',
-                },
-                {
-                  value: 'genreTerm',
-                  label: 'Genre term',
-                },
-                {
-                  value: 'chronTerm',
-                  label: 'Chron term',
-                },
-                {
-                  value: 'mediumPerfTerm',
-                  label: 'Medium perf term',
-                },
-                {
-                  value: 'generalSubdivision',
-                  label: 'General subdivision',
-                },
-                {
-                  value: 'geographicSubdivision',
-                  label: 'Geographic subdivision',
-                },
-                {
-                  value: 'chronSubdivision',
-                  label: 'Chron subdivision',
-                },
-                {
-                  value: 'formSubdivision',
-                  label: 'Form subdivision',
-                },
-                {
-                  value: 'personalNameTrunc',
-                  label: 'Personal name trunc',
-                },
-                {
-                  value: 'personalNameTitleTrunc',
-                  label: 'Personal name title trunc',
-                },
-                {
-                  value: 'corporateNameTrunc',
-                  label: 'Corporate name trunc',
-                },
-                {
-                  value: 'corporateNameTitleTrunc',
-                  label: 'Corporate name title trunc',
-                },
-                {
-                  value: 'meetingNameTrunc',
-                  label: 'Meeting name trunc',
-                },
-                {
-                  value: 'meetingNameTitleTrunc',
-                  label: 'Meeting name title trunc',
-                },
-                {
-                  value: 'uniformTitleTrunc',
-                  label: 'Uniform title trunc',
-                },
-                {
-                  value: 'topicalTermTrunc',
-                  label: 'Topical term trunc',
-                },
-                {
-                  value: 'geographicNameTrunc',
-                  label: 'Geographic name trunc',
-                },
-                {
-                  value: 'genreTermTrunc',
-                  label: 'Genre term trunc',
-                },
-                {
-                  value: 'namedEventTrunc',
-                  label: 'Named event trunc',
-                },
-                {
-                  value: 'chronTermTrunc',
-                  label: 'Chron term trunc',
-                },
-                {
-                  value: 'mediumPerfTermTrunc',
-                  label: 'Medium perf term trunc',
-                },
-                {
-                  value: 'generalSubdivisionTrunc',
-                  label: 'General subdivision trunc',
-                },
-                {
-                  value: 'geographicSubdivisionTrunc',
-                  label: 'Geographic subdivision trunc',
-                },
-                {
-                  value: 'chronSubdivisionTrunc',
-                  label: 'Chron subdivision trunc',
-                },
-                {
-                  value: 'formSubdivisionTrunc',
-                  label: 'Form subdivision trunc',
-                },
-              ],
+              source: {
+                entityTypeId: '8629d062-2878-5803-b8bf-f08fb1b00d31',
+                columnName: 'name',
+              },
               valueGetter: "(SELECT array_agg(elems.value->>'headingType') FROM jsonb_array_elements(:sourceAlias.saft_headings) AS elems)",
-              filterValueGetter: "(SELECT array_agg(elems.value->>'headingType') FROM jsonb_array_elements(:sourceAlias.saft_headings) AS elems)",
-              valueFunction: ':value',
+              filterValueGetter: "(SELECT array_agg(lower(elems.value->>'headingType')) FROM jsonb_array_elements(:sourceAlias.saft_headings) AS elems)",
+              valueFunction: 'lower(:value)',
               property: 'headingType',
               dataType: {
                 dataType: 'stringType',
@@ -632,12 +236,15 @@
                   label: 'Later heading',
                 },
               ],
-              valueGetter: "(SELECT array_agg(elems.value->>'relationshipType') FROM jsonb_array_elements(:sourceAlias.saft_headings) AS elems)",
-              filterValueGetter: "(SELECT array_agg(elems.value->>'relationshipType') FROM jsonb_array_elements(:sourceAlias.saft_headings) AS elems)",
-              valueFunction: ':value',
+              valueGetter: "(SELECT array_agg(relationship_types.value) FROM jsonb_array_elements(:sourceAlias.saft_headings) AS elems CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(elems.value->'relationshipType', '[]'::jsonb)) AS relationship_types(value))",
+              filterValueGetter: "(SELECT array_agg(lower(relationship_types.value)) FROM jsonb_array_elements(:sourceAlias.saft_headings) AS elems CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(elems.value->'relationshipType', '[]'::jsonb)) AS relationship_types(value))",
+              valueFunction: 'lower(:value)',
               property: 'relationshipType',
               dataType: {
-                dataType: 'stringType',
+                dataType: 'arrayType',
+                itemDataType: {
+                  dataType: 'stringType',
+                },
               },
             },
           ],
@@ -645,7 +252,7 @@
       },
       queryable: false,
       visibleByDefault: false,
-      valueGetter: '(:sourceAlias.saft_headings)::text',
+      valueGetter: "(SELECT jsonb_agg(elems.value || jsonb_build_object('headingType', ht.name)) FROM jsonb_array_elements(:sourceAlias.saft_headings) AS elems LEFT JOIN ${tenant_id}_mod_fqm_manager.src__authorities__entities_links__authority_heading_type ht ON ht.code = elems.value->>'headingType')::text",
       sourceAlias: 'src__authorities__entities_links__authority',
     },
     {
@@ -669,6 +276,7 @@
             {
               name: 'identifier_type_id',
               queryable: true,
+              hidden: true,
               valueGetter: "(SELECT array_agg(elems.value->>'identifierTypeId') FROM jsonb_array_elements(:sourceAlias.identifiers) AS elems)",
               valueFunction: '(:value)::uuid',
               property: 'identifierTypeId',
@@ -679,11 +287,6 @@
             {
               name: 'identifier_type',
               queryable: true,
-              valueSourceApi: {
-                path: 'authority-identifier-types',
-                valueJsonPath: '$.identifierTypes.*.id',
-                labelJsonPath: '$.identifierTypes.*.name',
-              },
               source: {
                 entityTypeId: 'e1d77962-f469-5a9c-a0e0-30987c1bae99',
                 columnName: 'name',
@@ -714,6 +317,7 @@
             {
               name: 'note_type_id',
               queryable: true,
+              hidden: true,
               valueGetter: "(SELECT array_agg(elems.value->>'noteTypeId') FROM jsonb_array_elements(:sourceAlias.notes) AS elems)",
               valueFunction: '(:value)::uuid',
               property: 'noteTypeId',
@@ -724,11 +328,6 @@
             {
               name: 'note_type',
               queryable: true,
-              valueSourceApi: {
-                path: 'authority-note-types',
-                valueJsonPath: '$.authorityNoteTypes.*.id',
-                labelJsonPath: '$.authorityNoteTypes.*.name',
-              },
               source: {
                 entityTypeId: '369af782-637c-5ab7-af1f-f66a3e45acad',
                 columnName: 'name',
@@ -765,6 +364,7 @@
                   label: 'False',
                 },
               ],
+              hidden: true,
               valueGetter: "(SELECT array_agg(elems.value->>'staffOnly') FROM jsonb_array_elements(:sourceAlias.notes) AS elems)",
               filterValueGetter: "(SELECT array_agg(lower(elems.value->>'staffOnly')) FROM jsonb_array_elements(:sourceAlias.notes) AS elems)",
               valueFunction: 'lower(:value)',
@@ -856,6 +456,80 @@
       valueGetter: ':sourceAlias.updated_by_user_id',
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__authorities__entities_links__authority',
+    },
+    {
+      name: 'shared',
+      dataType: {
+        dataType: 'stringType',
+      },
+      sourceAlias: 'src__authorities__entities_links__authority',
+      isIdColumn: false,
+      queryable: true,
+      essential: true,
+      visibleByDefault: false,
+      valueGetter: "CASE WHEN '${central_tenant_id}' = '${tenant_id}' THEN 'Shared' ELSE 'Local' END",
+      values: [
+        {
+          value: 'Shared',
+          label: 'Shared',
+        },
+        {
+          value: 'Local',
+          label: 'Local',
+        },
+      ],
+      ecsOnly: true,
+    },
+    {
+      name: 'tenant_id',
+      dataType: {
+        dataType: 'stringType',
+      },
+      sourceAlias: 'src__authorities__entities_links__authority',
+      isIdColumn: true,
+      queryable: false,
+      essential: true,
+      visibleByDefault: false,
+      valueGetter: "'${tenant_id}'",
+      source: {
+        columnName: 'tenant_id',
+        entityTypeId: '8c7c1bc2-f35a-5a23-a6f0-5021f79b06d7',
+        type: 'fqm',
+        name: 'tenant_id',
+      },
+      ecsOnly: true,
+    },
+    {
+      name: 'tenant_name',
+      dataType: {
+        dataType: 'stringType',
+      },
+      idColumnName: 'tenant_id',
+      queryable: true,
+      essential: true,
+      visibleByDefault: false,
+      valueGetter: "(SELECT name FROM ${central_tenant_id}_mod_fqm_manager.src_consortia_tenant WHERE id = '${tenant_id}')",
+      filterValueGetter: "(SELECT lower(name) FROM ${central_tenant_id}_mod_fqm_manager.src_consortia_tenant WHERE id = '${tenant_id}')",
+      valueFunction: 'lower(:value)',
+      source: {
+        columnName: 'tenant_name',
+        entityTypeId: '8c7c1bc2-f35a-5a23-a6f0-5021f79b06d7',
+        type: 'fqm',
+        name: 'tenant_name',
+      },
+      ecsOnly: true,
+    },
+    {
+      name: 'number_of_links',
+      dataType: {
+        dataType: 'integerType',
+      },
+      sourceAlias: 'src__authorities__entities_links__authority',
+      queryable: true,
+      essential: true,
+      visibleByDefault: false,
+      valueGetter: '( SELECT COUNT(DISTINCT ial.instance_id) FROM ${tenant_id}_mod_entities_links.instance_authority_link ial WHERE ial.authority_id = :sourceAlias.id )',
+      valueFunction: '(:value)::integer',
     },
   ],
 }

@@ -1,0 +1,150 @@
+{
+  id: '69096b80-0d66-4c5d-a47e-5ca70c0dacac',
+  name: 'composite_request_collection_analysis',
+  private: false,
+  sources: [
+    {
+      alias: 'requests',
+      type: 'entity-type',
+      targetId: 'a969695a-6d91-5639-ba63-b6597b2954ed', // mod_circulation_storage__request
+      useIdColumns: true,
+      order: 10,
+    },
+    {
+      alias: 'users',
+      type: 'entity-type',
+      targetId: 'bb058933-cd06-4539-bd3a-6f248ff98ee2', // simple_user_details
+      sourceField: 'requests.requester_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      inheritCustomFields: true,
+      order: 20,
+    },
+    {
+      alias: 'groups',
+      type: 'entity-type',
+      targetId: 'e7717b38-4ff3-4fb9-ae09-b3d0c8400710', // simple_group
+      sourceField: 'users.group_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 30,
+    },
+    {
+      alias: 'instance',
+      type: 'entity-type',
+      targetId: '8fc4a9d2-7ccf-4233-afb8-796911839862', // simple_instance
+      sourceField: 'requests.instance_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 40,
+    },
+    {
+      alias: 'holdings',
+      type: 'entity-type',
+      targetId: '30a5cfad-1868-4f46-86b9-a6ef67e2d9bf', // simple_holdings_record
+      sourceField: 'requests.holdings_record_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 50,
+    },
+    {
+      alias: 'holdings_effective_location',
+      type: 'entity-type',
+      targetId: '74ddf1a6-19e0-4d63-baf0-cd2da9a46ca4', // simple_location
+      sourceField: 'holdings.effective_location_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 60,
+    },
+    {
+      alias: 'items',
+      type: 'entity-type',
+      targetId: '372e025a-9444-473a-9ffd-fa0f63db1674', // simple_item
+      sourceField: 'requests.item_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 70,
+    },
+    {
+      alias: 'item_material_type',
+      type: 'entity-type',
+      targetId: '8b1f51d6-8795-4113-a72e-3b7dc6cc6dfe', // simple_material_type
+      sourceField: 'items.material_type_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 80,
+    },
+    {
+      alias: 'item_effective_location',
+      type: 'entity-type',
+      targetId: '74ddf1a6-19e0-4d63-baf0-cd2da9a46ca4', // simple_location
+      sourceField: 'items.effective_location_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 90,
+    },
+    {
+      alias: 'pickup_service_point',
+      type: 'entity-type',
+      targetId: '1fdcc2e8-1ff8-4a99-b4ad-7d6bf564aec5', // simple_service_point
+      sourceField: 'requests.pickup_service_point_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 100,
+    },
+    {
+      alias: 'retrieval_service_point',
+      type: 'entity-type',
+      targetId: '1fdcc2e8-1ff8-4a99-b4ad-7d6bf564aec5', // simple_service_point
+      sourceField: 'requests.item_retrieval_service_point_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 110,
+    },
+    {
+      alias: 'cancellation_reason',
+      type: 'entity-type',
+      targetId: 'c2eb70b0-9391-5015-8ed6-b3e01adeefe8', // mod_circulation_storage__cancellation_reason
+      sourceField: 'requests.cancellation_reason_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 120,
+    },
+    {
+      alias: 'created_by_user',
+      type: 'entity-type',
+      targetId: 'f2615ea6-450b-425d-804d-6a495afd9308', // simple_FOLIO_user
+      sourceField: 'requests.metadata_created_by_user_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 130,
+    },
+    {
+      alias: 'updated_by_user',
+      type: 'entity-type',
+      targetId: 'f2615ea6-450b-425d-804d-6a495afd9308', // simple_FOLIO_user
+      sourceField: 'requests.metadata_updated_by_user_id',
+      targetField: 'id',
+      overrideJoinDirection: 'left',
+      essentialOnly: true,
+      order: 140,
+    },
+  ],
+  defaultSort: [
+    {
+      columnName: '"requests.src__circulation__circulation_storage__request".id',
+      direction: 'ASC',
+    },
+  ],
+}

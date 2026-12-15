@@ -3,6 +3,7 @@ package org.folio.fqm.service;
 import org.folio.fql.service.FqlService;
 import org.folio.fqm.exception.FieldNotFoundException;
 import org.folio.fqm.exception.InvalidFqlException;
+import org.folio.fqm.utils.MarcSqlFactory;
 import org.folio.querytool.domain.dto.ArrayType;
 import org.folio.querytool.domain.dto.DateTimeType;
 import org.folio.querytool.domain.dto.DateType;
@@ -10,6 +11,7 @@ import org.folio.querytool.domain.dto.EntityDataType;
 import org.folio.querytool.domain.dto.EntityType;
 import org.folio.querytool.domain.dto.EntityTypeColumn;
 import org.folio.querytool.domain.dto.JsonbArrayType;
+import org.folio.querytool.domain.dto.MarcType;
 import org.folio.querytool.domain.dto.NestedObjectProperty;
 import org.folio.querytool.domain.dto.NumberType;
 import org.folio.querytool.domain.dto.ObjectType;
@@ -22,7 +24,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -102,6 +106,9 @@ class FqlToSqlConverterServiceTest {
           new EntityTypeColumn().name("fieldWithAValueFunction")
             .dataType(new EntityDataType().dataType("stringType"))
             .valueFunction("upper(:value)"),
+          new EntityTypeColumn().name("marc")
+            .dataType(new MarcType().dataType("marcType"))
+            .valueGetter("\"record_lb\".id"),
           new EntityTypeColumn().name("nested")
             .dataType(new ArrayType().dataType("arrayType")
               .itemDataType(new ObjectType().dataType("objectType")
@@ -112,6 +119,10 @@ class FqlToSqlConverterServiceTest {
                 ))))
         )
       );
+    entityType = MarcSqlFactory.addSyntheticColumns(entityType,
+      List.of("marc_245_a", "marc_245", "marc_245_ind1", "marc_245_ind1_7_a", "marc_245_ind1_blank_a",
+        "marc_245_ind1_1_ind2_2_a", "marc_245_ind1_1_ind2", "marc_245_ind2_1_ind1", "marc_ldr_p06", "marc_ldr_p00_04",
+        "marc_ldr_p05_07", "marc_008_p06", "marc_008_p35_37"), "diku");
   }
 
   static Condition trueCondition = trueCondition();
@@ -224,19 +235,19 @@ class FqlToSqlConverterServiceTest {
         "equals jsonb array string",
         """
           {"jsonbArrayField": {"$eq": "value1"}}""",
-        DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value1\"]"))
+        DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value1"))
       ),
       Arguments.of(
         "equals jsonb array numeric",
         """
           {"jsonbArrayField": {"$eq": 123}}""",
-        DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"123\"]"))
+        DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val(123))
       ),
       Arguments.of(
         "equals jsonb array boolean",
         """
           {"jsonbArrayField": {"$eq": false}}""",
-        DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"false\"]"))
+        DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val(false))
       ),
       Arguments.of(
         "equals array string with special characters",
@@ -248,7 +259,13 @@ class FqlToSqlConverterServiceTest {
         "equals jsonb array string with special characters",
         """
           {"jsonbArrayField": {"$eq": "value with spaces & special chars!"}}""",
-        DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value with spaces & special chars!\"]"))
+        DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value with spaces & special chars!"))
+      ),
+      Arguments.of(
+        "equals jsonb array string with double quotes",
+        """
+          {"jsonbArrayField": {"$eq": "value with \\"double\\" quotes"}}""",
+        DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value with \"double\" quotes"))
       ),
       Arguments.of(
         "equals array empty string",
@@ -260,7 +277,7 @@ class FqlToSqlConverterServiceTest {
         "equals jsonb array empty string",
         """
           {"jsonbArrayField": {"$eq": ""}}""",
-        DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"\"]"))
+        DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val(""))
       ),
       Arguments.of(
         "equals jsonb array with value function",
@@ -348,19 +365,19 @@ class FqlToSqlConverterServiceTest {
         "not equals jsonb array string",
         """
           {"jsonbArrayField": {"$ne": "value1"}}""",
-        DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value1\"]")).or(field("jsonbArrayField").isNull())
+        DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value1")).or(field("jsonbArrayField").isNull())
       ),
       Arguments.of(
         "not equals jsonb array numeric",
         """
           {"jsonbArrayField": {"$ne": 123}}""",
-        DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"123\"]")).or(field("jsonbArrayField").isNull())
+        DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val(123)).or(field("jsonbArrayField").isNull())
       ),
       Arguments.of(
         "not equals jsonb array boolean",
         """
           {"jsonbArrayField": {"$ne": false}}""",
-        DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"false\"]")).or(field("jsonbArrayField").isNull())
+        DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val(false)).or(field("jsonbArrayField").isNull())
       ),
       Arguments.of(
         "not equals array string with special characters",
@@ -372,7 +389,13 @@ class FqlToSqlConverterServiceTest {
         "not equals jsonb array string with special characters",
         """
           {"jsonbArrayField": {"$ne": "value with spaces & special chars!"}}""",
-        DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value with spaces & special chars!\"]")).or(field("jsonbArrayField").isNull())
+        DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value with spaces & special chars!")).or(field("jsonbArrayField").isNull())
+      ),
+      Arguments.of(
+        "not equals jsonb array string with double quotes",
+        """
+          {"jsonbArrayField": {"$ne": "value with \\"double\\" quotes"}}""",
+        DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value with \"double\" quotes")).or(field("jsonbArrayField").isNull())
       ),
       Arguments.of(
         "not equals array empty string",
@@ -384,7 +407,7 @@ class FqlToSqlConverterServiceTest {
         "not equals jsonb array empty string",
         """
           {"jsonbArrayField": {"$ne": ""}}""",
-        DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"\"]")).or(field("jsonbArrayField").isNull())
+        DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("")).or(field("jsonbArrayField").isNull())
       ),
       Arguments.of(
         "not equals jsonb array with value function",
@@ -629,8 +652,8 @@ class FqlToSqlConverterServiceTest {
         """
           {"jsonbArrayField": {"$in": ["value1", "value2"]}}""",
         or(
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value1\"]")),
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value2\"]"))
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value1")),
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value2"))
         )
       ),
       Arguments.of(
@@ -638,8 +661,8 @@ class FqlToSqlConverterServiceTest {
         """
           {"jsonbArrayField": {"$in": [123, 456]}}""",
         or(
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"123\"]")),
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"456\"]"))
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val(123)),
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val(456))
         )
       ),
       Arguments.of(
@@ -647,8 +670,8 @@ class FqlToSqlConverterServiceTest {
         """
           {"jsonbArrayField": {"$in": [true, false]}}""",
         or(
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"true\"]")),
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"false\"]"))
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val(true)),
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val(false))
         )
       ),
       Arguments.of(
@@ -768,8 +791,8 @@ class FqlToSqlConverterServiceTest {
             {"jsonbArrayField": {"$eq": "value2"}}
           ]}""",
         DSL.and(
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value1\"]")),
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value2\"]"))
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value1")),
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value2"))
         )
       ),
       Arguments.of(
@@ -780,8 +803,8 @@ class FqlToSqlConverterServiceTest {
             {"jsonbArrayField": {"$ne": "value2"}}
           ]}""",
         DSL.and(
-          DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value1\"]")).or(field("jsonbArrayField").isNull()),
-          DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value2\"]")).or(field("jsonbArrayField").isNull())
+          DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value1")).or(field("jsonbArrayField").isNull()),
+          DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value2")).or(field("jsonbArrayField").isNull())
         )
       ),
       Arguments.of(
@@ -852,8 +875,8 @@ class FqlToSqlConverterServiceTest {
         """
           {"jsonbArrayField": {"$in": ["value1", "value2"]}}""",
         DSL.or(
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value1\"]")),
-          DSL.condition("{0} @> {1}::jsonb", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value2\"]"))
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value1")),
+          DSL.condition("{0} @> jsonb_build_array({1}::text)", field("jsonbArrayField").cast(JSONB.class), DSL.val("value2"))
         )
       ),
       Arguments.of(
@@ -862,8 +885,8 @@ class FqlToSqlConverterServiceTest {
           {"jsonbArrayField": {"$nin": ["value1", "value2"]}}""",
         or(
           and(
-            DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value1\"]")),
-            DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value2\"]"))
+            DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value1")),
+            DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value2"))
           ),
           field("jsonbArrayField").isNull()
         )
@@ -1186,8 +1209,8 @@ class FqlToSqlConverterServiceTest {
           {"jsonbArrayField": {"$nin": ["value1", "value2"]}}""",
         or(
           and(
-            DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value1\"]")),
-            DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"value2\"]"))
+            DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value1")),
+            DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val("value2"))
           ),
           field("jsonbArrayField").isNull()
         )
@@ -1198,8 +1221,8 @@ class FqlToSqlConverterServiceTest {
           {"jsonbArrayField": {"$nin": [123, 456]}}""",
         or(
           and(
-            DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"123\"]")),
-            DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"456\"]"))
+            DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val(123)),
+            DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val(456))
           ),
           field("jsonbArrayField").isNull()
         )
@@ -1210,8 +1233,8 @@ class FqlToSqlConverterServiceTest {
           {"jsonbArrayField": {"$nin": [true, false]}}""",
         or(
           and(
-            DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"true\"]")),
-            DSL.condition("NOT({0} @> {1}::jsonb)", field("jsonbArrayField").cast(JSONB.class), DSL.inline("[\"false\"]"))
+            DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val(true)),
+            DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field("jsonbArrayField").cast(JSONB.class), DSL.val(false))
           ),
           field("jsonbArrayField").isNull()
         )
@@ -1220,37 +1243,73 @@ class FqlToSqlConverterServiceTest {
         "starts_with array field",
         """
           {"arrayField": {"$starts_with": "prefix"}}""",
-        condition("exists (select 1 from unnest({0}) where unnest like {1})", field("arrayField"), DSL.concat("prefix", "%"))
+        condition("exists (select 1 from unnest({0}) where unnest ilike {1})", field("arrayField"), DSL.concat("prefix", "%"))
       ),
       Arguments.of(
         "starts_with array field with value function",
         """
           {"arrayFieldWithValueFunction": {"$starts_with": "prefix"}}""",
-        condition("exists (select 1 from unnest({0}) where unnest like {1})", field("foo(valueGetter)"), DSL.concat(field("foo(:value)", String.class, param("value", "prefix")), "%"))
+        condition("exists (select 1 from unnest({0}) where unnest ilike {1})", field("foo(valueGetter)"), DSL.concat(field("foo(:value)", String.class, param("value", "prefix")), "%"))
       ),
       Arguments.of(
         "starts_with jsonb array field",
         """
           {"jsonbArrayField": {"$starts_with": "prefix"}}""",
-        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem like {1})", field("jsonbArrayField").cast(JSONB.class), DSL.concat("prefix", "%"))
+        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem ilike {1})", field("jsonbArrayField").cast(JSONB.class), DSL.concat("prefix", "%"))
       ),
       Arguments.of(
         "starts_with jsonb array field with value function",
         """
           {"jsonbArrayFieldWithValueFunction": {"$starts_with": "prefix"}}""",
-        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem like {1})", field("foo(valueGetter)").cast(JSONB.class), DSL.concat(field("lower(:value)", String.class, param("value", "prefix")), "%"))
+        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem ilike {1})", field("foo(valueGetter)").cast(JSONB.class), DSL.concat(field("lower(:value)", String.class, param("value", "prefix")), "%"))
       ),
       Arguments.of(
         "starts_with array field with special characters",
         """
           {"arrayField": {"$starts_with": "test & special! chars"}}""",
-        condition("exists (select 1 from unnest({0}) where unnest like {1})", field("arrayField"), DSL.concat(val("test & special! chars"), "%"))
+        condition("exists (select 1 from unnest({0}) where unnest ilike {1})", field("arrayField"), DSL.concat(val("test & special! chars"), "%"))
       ),
       Arguments.of(
         "starts_with jsonb array field with special characters",
         """
           {"jsonbArrayField": {"$starts_with": "test & special! chars"}}""",
-        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem like {1})", field("jsonbArrayField").cast(JSONB.class), DSL.concat(val("test & special! chars"), "%"))
+        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem ilike {1})", field("jsonbArrayField").cast(JSONB.class), DSL.concat(val("test & special! chars"), "%"))
+      ),
+      Arguments.of(
+        "contains array field",
+        """
+          {"arrayField": {"$contains": "sub"}}""",
+        condition("exists (select 1 from unnest({0}) where unnest ilike {1})", field("arrayField"), DSL.concat(inline("%"), inline("sub"), inline("%")))
+      ),
+      Arguments.of(
+        "contains array field with value function",
+        """
+          {"arrayFieldWithValueFunction": {"$contains": "sub"}}""",
+        condition("exists (select 1 from unnest({0}) where unnest ilike {1})", field("foo(valueGetter)"), DSL.concat(inline("%"), field("foo(:value)", String.class, param("value", "sub")), inline("%")))
+      ),
+      Arguments.of(
+        "contains jsonb array field",
+        """
+          {"jsonbArrayField": {"$contains": "sub"}}""",
+        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem ilike {1})", field("jsonbArrayField").cast(JSONB.class), DSL.concat(inline("%"), inline("sub"), inline("%")))
+      ),
+      Arguments.of(
+        "contains jsonb array field with value function",
+        """
+          {"jsonbArrayFieldWithValueFunction": {"$contains": "sub"}}""",
+        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem ilike {1})", field("foo(valueGetter)").cast(JSONB.class), DSL.concat(inline("%"), field("lower(:value)", String.class, param("value", "sub")), inline("%")))
+      ),
+      Arguments.of(
+        "contains array field with special characters",
+        """
+          {"arrayField": {"$contains": "test & special! chars"}}""",
+        condition("exists (select 1 from unnest({0}) where unnest ilike {1})", field("arrayField"), DSL.concat(inline("%"), val("test & special! chars"), inline("%")))
+      ),
+      Arguments.of(
+        "contains jsonb array field with special characters",
+        """
+          {"jsonbArrayField": {"$contains": "test & special! chars"}}""",
+        condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem ilike {1})", field("jsonbArrayField").cast(JSONB.class), DSL.concat(inline("%"), val("test & special! chars"), inline("%")))
       ),
       Arguments.of(
         "eq nested array-object field string",
@@ -1540,5 +1599,432 @@ class FqlToSqlConverterServiceTest {
       InvalidFqlException.class,
       () -> fqlToSqlConverter.getSqlCondition(invalidDateFql, entityType)
     );
+  }
+
+  @Test
+  void shouldGenerateMarcSubfieldContainsCondition() {
+    // Representative end-to-end check that a MARC subfield reference routes into the MARC exists-subquery
+    // against the correct table/field_no/subfield_no. The other operator tests assume routing works and
+    // assert only the operator-specific shape; the exact clause SQL is verified in MarcSqlFactoryTest.
+    String rendered = renderMarcCondition("""
+      {"marc_245_a": {"$contains": "Shakespeare"}}""");
+
+    assertTrue(rendered.contains("diku_mod_fqm_manager.src_srs_marc_indexers"));
+    assertTrue(rendered.contains("marc.field_no = '245'"));
+    assertTrue(rendered.contains("marc.subfield_no = 'a'"));
+    assertTrue(rendered.contains("strpos(lower(marc.value), "));
+    assertTrue(rendered.toLowerCase().contains("shakespeare"));
+    assertFalse(rendered.contains(" like "));
+  }
+
+  // Equality-style operator routing across the two MARC value-handling paths: subfield/tag values
+  // (lower(marc.value)) and indicators (lower(marc.ind1)). The exact clause SQL is verified in
+  // MarcSqlFactoryTest; here we only assert that each operator routes to the right clause shape.
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("marcEqualityOperatorCases")
+  void shouldRouteMarcEqualityOperator(String label, String fql,
+                                       List<String> mustContain, List<String> mustNotContain) {
+    String rendered = renderMarcCondition(fql).toLowerCase();
+    mustContain.forEach(fragment ->
+      assertTrue(rendered.contains(fragment), () -> label + " should contain: " + fragment));
+    mustNotContain.forEach(fragment ->
+      assertFalse(rendered.contains(fragment), () -> label + " should not contain: " + fragment));
+  }
+
+  static List<Arguments> marcEqualityOperatorCases() {
+    // Fragments are lower-cased to match the lower-cased rendered SQL. eq/in are positive EXISTS; ne/nin
+    // are NOT EXISTS. Indicators use lower(marc.ind1) with no subfield_no constraint.
+    return List.of(
+      Arguments.of("subfield eq", fql("marc_245_a", "$eq", "Shakespeare"),
+        mustContain("exists (select", "lower(marc.value) =", "'shakespeare'"),
+        mustNotContain("not exists")),
+      Arguments.of("subfield ne", fql("marc_245_a", "$ne", "Shakespeare"),
+        mustContain("not exists (select", "lower(marc.value) ="),
+        mustNotContain()),
+      Arguments.of("subfield in", fqlIn("marc_245_a", "$in", "alpha", "beta"),
+        mustContain(" or ", "exists (select", "lower(marc.value) =", "'alpha'", "'beta'"),
+        mustNotContain("not exists")),
+      Arguments.of("subfield nin", fqlIn("marc_245_a", "$nin", "alpha", "beta"),
+        mustContain(" and ", "not exists (select", "lower(marc.value) =", "'alpha'", "'beta'"),
+        mustNotContain()),
+      Arguments.of("indicator eq", fql("marc_245_ind1", "$eq", "1"),
+        mustContain("exists (select", "lower(marc.ind1) =", "'1'"),
+        mustNotContain("not exists", "subfield_no")),
+      Arguments.of("indicator ne", fql("marc_245_ind1", "$ne", "1"),
+        mustContain("not exists (select", "lower(marc.ind1) ="),
+        mustNotContain("subfield_no")),
+      Arguments.of("indicator in", fqlIn("marc_245_ind1", "$in", "0", "1"),
+        mustContain(" or ", "exists (select", "lower(marc.ind1) =", "'0'", "'1'"),
+        mustNotContain("not exists", "subfield_no")),
+      Arguments.of("indicator nin", fqlIn("marc_245_ind1", "$nin", "0", "1"),
+        mustContain(" and ", "not exists (select", "lower(marc.ind1) =", "'0'", "'1'"),
+        mustNotContain("subfield_no")),
+      // multi-indicator: ind1 and ind2 both pinned + subfield target -> value comparison pinned by ind1, ind2, subfield
+      Arguments.of("dual-indicator subfield eq", fql("marc_245_ind1_1_ind2_2_a", "$eq", "History"),
+        mustContain("exists (select", "lower(marc.value) =", "'history'", "lower(marc.ind1) = '1'",
+          "lower(marc.ind2) = '2'", "marc.subfield_no = 'a'"),
+        mustNotContain("not exists")),
+      // multi-indicator: ind1 constrained, ind2 is the target -> compares ind2, pinned by ind1, no subfield
+      Arguments.of("constrained indicator target in", fqlIn("marc_245_ind1_1_ind2", "$in", "0", "4"),
+        mustContain(" or ", "exists (select", "lower(marc.ind2) =", "'0'", "'4'", "lower(marc.ind1) = '1'"),
+        mustNotContain("not exists", "subfield_no")),
+      // mirror: ind2 constrained, ind1 is the target
+      Arguments.of("constrained indicator target eq (mirror)", fql("marc_245_ind2_1_ind1", "$eq", "3"),
+        mustContain("exists (select", "lower(marc.ind1) =", "'3'", "lower(marc.ind2) = '1'"),
+        mustNotContain("not exists", "subfield_no"))
+    );
+  }
+
+  // Single-value FQL condition, e.g. fql("marc_245_a", "$eq", "Shakespeare") -> {"marc_245_a": {"$eq": "Shakespeare"}}.
+  private static String fql(String field, String op, String value) {
+    return "{\"%s\": {\"%s\": \"%s\"}}".formatted(field, op, value);
+  }
+
+  // Array-value FQL condition for $in/$nin, e.g. fqlIn("marc_245_a", "$in", "a", "b") -> {"marc_245_a": {"$in": ["a", "b"]}}.
+  private static String fqlIn(String field, String op, String... values) {
+    String array = String.join(", ", Arrays.stream(values).map(value -> "\"" + value + "\"").toList());
+    return "{\"%s\": {\"%s\": [%s]}}".formatted(field, op, array);
+  }
+
+  // SQL fragments the rendered condition must include / must not include (see shouldRouteMarcEqualityOperator).
+  private static List<String> mustContain(String... fragments) {
+    return List.of(fragments);
+  }
+
+  private static List<String> mustNotContain(String... fragments) {
+    return List.of(fragments);
+  }
+
+  @Test
+  void shouldMapBlankTokenForMarcIndicator() {
+    String rendered = renderMarcCondition("""
+      {"marc_245_ind1": {"$eq": "blank"}}""");
+
+    // The public "blank" token maps to the stored '#'.
+    assertTrue(rendered.contains("lower(marc.ind1) ="));
+    assertTrue(rendered.contains("'#'"));
+    assertFalse(rendered.toLowerCase().contains("blank"));
+  }
+
+  @Test
+  void shouldGenerateMarcLeaderPositionCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_ldr_p06": {"$eq": "A"}}""");
+
+    // Leader positions correlate against the leader view on marc_id alone, comparing the stored column as-is.
+    assertTrue(rendered.contains("diku_mod_fqm_manager.src_srs_marc_indexers_leader"));
+    assertTrue(rendered.contains("exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers_leader marc where marc.marc_id = "));
+    assertTrue(rendered.contains("marc.p_06 = lower('A')"));
+    assertFalse(rendered.contains("field_no"));
+  }
+
+  @Test
+  void shouldRejectLeaderPositionAtOrBeyond23() {
+    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p24", "marc_ldr_p22_23")) {
+        var fieldNames = List.of(fieldName);
+        assertThrows(InvalidFqlException.class,
+        () -> MarcSqlFactory.addSyntheticColumns(entityType, fieldNames, "diku"),
+        "Expected rejection for " + fieldName);
+    }
+  }
+
+  @Test
+  void shouldGenerateMarcLeaderCrossColumnRangeCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_ldr_p05_07": {"$in": ["nam", "cam"]}}""");
+
+    assertTrue(rendered.contains("substring(marc.p_00_04 || marc.p_05 ||"));
+    assertTrue(rendered.contains("from 6 for 3) = lower('nam')"));
+    assertTrue(rendered.contains("from 6 for 3) = lower('cam')"));
+  }
+
+  @Test
+  void shouldMapBlankTokenForMarcLeaderPosition() {
+    assertTrue(renderMarcCondition("""
+      {"marc_ldr_p06": {"$eq": "blank"}}""").contains("marc.p_06 = lower('#')"));
+    assertTrue(renderMarcCondition("""
+      {"marc_ldr_p06": {"$ne": "BLANK"}}""").contains("marc.p_06 = lower('#')"));
+  }
+
+  @Test
+  void shouldRejectPatternOperatorsOnSingleMarcLeaderPosition() {
+    for (String fql : List.of(
+      "{\"marc_ldr_p06\": {\"$starts_with\": \"a\"}}",
+      "{\"marc_ldr_p06\": {\"$contains\": \"a\"}}"
+    )) {
+      assertThrows(InvalidFqlException.class, () -> fqlToSqlConverter.getSqlCondition(fql, entityType));
+    }
+  }
+
+  @Test
+  void shouldAllowPatternOperatorsOnMarcLeaderRange() {
+    assertTrue(renderMarcCondition("""
+      {"marc_ldr_p05_07": {"$starts_with": "n"}}""").contains("starts_with(substring("));
+    assertTrue(renderMarcCondition("""
+      {"marc_ldr_p05_07": {"$contains": "am"}}""").contains("strpos(substring("));
+  }
+
+  @Test
+  void shouldRejectBlankTokenForMarcLeaderRange() {
+    for (String fql : List.of(
+      "{\"marc_ldr_p05_07\": {\"$eq\": \"blank\"}}",
+      "{\"marc_ldr_p05_07\": {\"$in\": [\"nam\", \"BLANK\"]}}",
+      "{\"marc_ldr_p05_07\": {\"$contains\": \"blank\"}}"
+    )) {
+      assertThrows(InvalidFqlException.class, () -> fqlToSqlConverter.getSqlCondition(fql, entityType));
+    }
+  }
+
+  @Test
+  void shouldAllowRawBlankMarkerForMarcLeaderRange() {
+    assertTrue(renderMarcCondition("""
+      {"marc_ldr_p05_07": {"$eq": "###"}}""").contains("from 6 for 3) = lower('###')"));
+  }
+
+  @Test
+  void shouldGenerateMarcLeaderEmptyCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_ldr_p06": {"$empty": true}}""");
+
+    assertTrue(rendered.contains("not (exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers_leader marc"));
+    assertTrue(rendered.contains("marc.p_06 <> ''"));
+  }
+
+  @Test
+  void shouldGenerateMarcControlFieldPositionCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_008_p06": {"$eq": "a"}}""");
+
+    assertTrue(rendered.contains("diku_mod_fqm_manager.src_srs_marc_indexers"));
+    assertTrue(rendered.contains("marc.field_no = '008'"));
+    assertTrue(rendered.contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('a')"));
+    assertFalse(rendered.contains("marc_ldr"));
+    assertFalse(rendered.contains("ind1"));
+  }
+
+  @Test
+  void shouldGenerateMarcControlFieldRangeCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_008_p35_37": {"$in": ["eng", "fre"]}}""");
+
+    assertTrue(rendered.contains("replace(lower(substring(marc.value from 36 for 3)), ' ', '#') = lower('eng')"));
+    assertTrue(rendered.contains("replace(lower(substring(marc.value from 36 for 3)), ' ', '#') = lower('fre')"));
+  }
+
+  @Test
+  void shouldMapBlankTokenForMarcControlFieldPosition() {
+    assertTrue(renderMarcCondition("""
+      {"marc_008_p06": {"$eq": "blank"}}""")
+      .contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('#')"));
+    assertTrue(renderMarcCondition("""
+      {"marc_008_p06": {"$ne": "BLANK"}}""")
+      .contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('#')"));
+  }
+
+  @Test
+  void shouldRejectPatternOperatorsOnSingleMarcControlFieldPosition() {
+    for (String fql : List.of(
+      "{\"marc_008_p06\": {\"$starts_with\": \"a\"}}",
+      "{\"marc_008_p06\": {\"$contains\": \"a\"}}"
+    )) {
+      assertThrows(InvalidFqlException.class, () -> fqlToSqlConverter.getSqlCondition(fql, entityType));
+    }
+  }
+
+  @Test
+  void shouldAllowPatternOperatorsOnMarcControlFieldRange() {
+    assertTrue(renderMarcCondition("""
+      {"marc_008_p35_37": {"$starts_with": "en"}}""").contains("starts_with(replace("));
+    assertTrue(renderMarcCondition("""
+      {"marc_008_p35_37": {"$contains": "ng"}}""").contains("strpos(replace("));
+  }
+
+  @Test
+  void shouldRejectBlankTokenForMarcControlFieldRange() {
+    for (String fql : List.of(
+      "{\"marc_008_p35_37\": {\"$eq\": \"blank\"}}",
+      "{\"marc_008_p35_37\": {\"$in\": [\"eng\", \"BLANK\"]}}"
+    )) {
+      assertThrows(InvalidFqlException.class, () -> fqlToSqlConverter.getSqlCondition(fql, entityType));
+    }
+  }
+
+  @Test
+  void shouldGenerateMarcControlFieldEmptyCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_008_p06": {"$empty": true}}""");
+
+    assertTrue(rendered.contains("not (exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers marc"));
+    assertTrue(rendered.contains("marc.field_no = '008'"));
+    assertTrue(rendered.contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') <> ''"));
+  }
+
+  @Test
+  void shouldRejectUnsupportedOperatorsOnMarcIndicator() {
+    assertThrows(
+      InvalidFqlException.class,
+      () -> fqlToSqlConverter.getSqlCondition("{\"marc_245_ind1\": {\"$contains\": \"1\"}}", entityType)
+    );
+    assertThrows(
+      InvalidFqlException.class,
+      () -> fqlToSqlConverter.getSqlCondition("{\"marc_245_ind1\": {\"$empty\": true}}", entityType)
+    );
+  }
+
+  static List<String> unsupportedMarcConditions() {
+    List<String> conditions = new ArrayList<>();
+    for (String field : List.of("marc_245_a", "marc_245", "marc_ldr_p06", "marc_ldr_p05_07", "marc_008_p06", "marc_008_p35_37")) {
+      for (String operator : List.of("$gt", "$gte", "$lt", "$lte", "$regex")) {
+        conditions.add("{\"%s\": {\"%s\": \"a\"}}".formatted(field, operator));
+      }
+    }
+    return conditions;
+  }
+
+  @ParameterizedTest
+  @MethodSource("unsupportedMarcConditions")
+  void shouldRejectUnsupportedOperatorsOnMarcFields(String fql) {
+    InvalidFqlException exception = assertThrows(InvalidFqlException.class,
+      () -> fqlToSqlConverter.getSqlCondition(fql, entityType));
+    assertTrue(exception.getError().getParameters().get(0).getValue().contains("support only"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    "{\"marc_ldr_p06\": {\"$eq\": null}}",
+    "{\"marc_245_a\": {\"$ne\": null}}",
+    "{\"marc_245_ind1\": {\"$in\": [null]}}",
+    "{\"marc_ldr_p05_07\": {\"$nin\": [\"nam\", null]}}",
+    "{\"marc_008_p06\": {\"$eq\": null}}",
+    "{\"marc_008_p35_37\": {\"$nin\": [\"eng\", null]}}"
+  })
+  void shouldRejectNullValuesOnMarcFields(String fql) {
+    InvalidFqlException exception = assertThrows(InvalidFqlException.class,
+      () -> fqlToSqlConverter.getSqlCondition(fql, entityType));
+    assertEquals("MARC field values must not be null", exception.getError().getParameters().get(0).getValue());
+  }
+
+  @Test
+  void shouldGenerateConstrainedSubfieldMarcCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_245_ind1_7_a": {"$contains": "Shakespeare"}}""");
+
+    // Single EXISTS constraining field_no + fixed indicator + subfield_no on the same row, targeting value.
+    assertTrue(rendered.contains("exists (select"));
+    assertTrue(rendered.contains("marc.field_no = '245'"));
+    assertTrue(rendered.contains("lower(marc.ind1) = '7'"));
+    assertTrue(rendered.contains("marc.subfield_no = 'a'"));
+    assertTrue(rendered.contains("strpos(lower(marc.value), "));
+    assertTrue(rendered.toLowerCase().contains("shakespeare"));
+  }
+
+  @Test
+  void shouldGenerateDualIndicatorSubfieldMarcCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_245_ind1_1_ind2_2_a": {"$contains": "Shakespeare"}}""");
+
+    // Single EXISTS pinning field_no + ind1 + ind2 + subfield_no on the same row, targeting value.
+    assertTrue(rendered.contains("exists (select"));
+    assertTrue(rendered.contains("marc.field_no = '245'"));
+    assertTrue(rendered.contains("lower(marc.ind1) = '1'"));
+    assertTrue(rendered.contains("lower(marc.ind2) = '2'"));
+    assertTrue(rendered.contains("marc.subfield_no = 'a'"));
+    assertTrue(rendered.contains("strpos(lower(marc.value), "));
+    assertTrue(rendered.toLowerCase().contains("shakespeare"));
+  }
+
+  @Test
+  void shouldRejectUnsupportedOperatorsOnConstrainedIndicatorTarget() {
+    // The target is an indicator, so text/presence operators are rejected just like a bare indicator field.
+    assertThrows(
+      InvalidFqlException.class,
+      () -> fqlToSqlConverter.getSqlCondition("{\"marc_245_ind1_1_ind2\": {\"$contains\": \"1\"}}", entityType)
+    );
+  }
+
+  @Test
+  void shouldMapBlankForConstrainedSubfieldMarcCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_245_ind1_blank_a": {"$eq": "History"}}""");
+
+    // The blank indicator token in the field name is fixed to the stored '#'.
+    assertTrue(rendered.contains("lower(marc.ind1) = '#'"));
+    assertTrue(rendered.contains("marc.subfield_no = 'a'"));
+    assertTrue(rendered.contains("lower(marc.value) ="));
+  }
+
+  @Test
+  void shouldMatchMarcPatternValuesLiterally() {
+    String contains = renderMarcCondition("""
+      {"marc_245_a": {"$contains": "50%_off"}}""");
+    assertTrue(contains.contains("strpos(lower(marc.value), "));
+    assertTrue(contains.contains("lower('50%_off')"));
+    assertFalse(contains.contains(" like "));
+
+    String startsWith = renderMarcCondition("""
+      {"marc_245_a": {"$starts_with": "50%"}}""");
+    assertTrue(startsWith.contains("starts_with(lower(marc.value), "));
+    assertTrue(startsWith.contains("lower('50%')"));
+    assertFalse(startsWith.contains(" like "));
+  }
+
+  @Test
+  void shouldGenerateTagOnlyMarcCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_245": {"$contains": "Shakespeare"}}""");
+
+    assertTrue(rendered.contains("marc.field_no = '245'"));
+    assertTrue(rendered.contains("strpos(lower(marc.value), "));
+    assertTrue(rendered.toLowerCase().contains("shakespeare"));
+    // tag-only matches any subfield, so there is no subfield_no constraint.
+    assertFalse(rendered.contains("subfield_no"));
+  }
+
+  @Test
+  void shouldGenerateMarcSubfieldStartsWithCondition() {
+    String rendered = renderMarcCondition("""
+      {"marc_245_a": {"$starts_with": "Sha"}}""");
+
+    assertTrue(rendered.contains("starts_with(lower(marc.value), "));
+    assertTrue(rendered.toLowerCase().contains("sha"));
+  }
+
+  @Test
+  void shouldGenerateMarcSubfieldEmptyConditions() {
+    // $empty: true -> NOT (a present, non-empty value exists)
+    String empty = renderMarcCondition("""
+      {"marc_245_a": {"$empty": true}}""");
+    assertTrue(empty.contains("not (exists"));
+    assertTrue(empty.contains("is not null"));
+    assertTrue(empty.contains("<> ''"));
+
+    // $empty: false -> a present, non-empty value exists
+    String notEmpty = renderMarcCondition("""
+      {"marc_245_a": {"$empty": false}}""");
+    assertTrue(notEmpty.contains("exists (select"));
+    assertFalse(notEmpty.contains("not (exists"));
+    assertTrue(notEmpty.contains("is not null"));
+    assertTrue(notEmpty.contains("<> ''"));
+  }
+
+  @Test
+  void shouldThrowWhenMarcFieldCannotResolveQueryContext() {
+    // A MARC-typed column with no generic "marc" placeholder cannot resolve a query context. This must fail
+    // fast rather than fall through to generic field handling, which would emit SQL referencing the `marc`
+    // subquery alias outside its subquery.
+    EntityType entityTypeWithoutPlaceholder = new EntityType()
+      .name("no-marc-placeholder")
+      .columns(List.of(
+        new EntityTypeColumn().name("marc_245_a").queryable(true).dataType(new MarcType().dataType("marcType"))
+      ));
+
+    assertThrows(
+      FieldNotFoundException.class,
+      () -> fqlToSqlConverter.getSqlCondition("{\"marc_245_a\": {\"$eq\": \"x\"}}", entityTypeWithoutPlaceholder)
+    );
+  }
+
+  private String renderMarcCondition(String fqlQuery) {
+    return fqlToSqlConverter.getSqlCondition(fqlQuery, entityType).toString().replaceAll("\\s+", " ");
   }
 }

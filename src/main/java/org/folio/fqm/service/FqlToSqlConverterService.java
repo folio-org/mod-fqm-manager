@@ -13,10 +13,13 @@ import org.folio.fql.model.NotInCondition;
 import org.folio.fql.model.RegexCondition;
 import org.folio.fql.model.StartsWithCondition;
 import org.folio.fql.model.ContainsCondition;
+import org.folio.fql.model.field.MarcFieldName;
 import org.folio.fql.service.FqlService;
 import org.folio.fql.service.FqlValidationService;
 import org.folio.fqm.exception.FieldNotFoundException;
 import org.folio.fqm.exception.InvalidFqlException;
+import org.folio.fqm.utils.MarcSqlFactory;
+import org.folio.fqm.utils.MarcSqlFactory.MarcQueryContext;
 import org.folio.fqm.utils.SqlFieldIdentificationUtils;
 import org.folio.querytool.domain.dto.ArrayType;
 import org.folio.querytool.domain.dto.DateTimeType;
@@ -24,6 +27,7 @@ import org.folio.querytool.domain.dto.EntityDataType;
 import org.folio.querytool.domain.dto.EntityType;
 import org.folio.querytool.domain.dto.Field;
 import org.folio.querytool.domain.dto.JsonbArrayType;
+import org.folio.querytool.domain.dto.MarcType;
 import org.jooq.Condition;
 import org.jooq.JSONB;
 import org.jooq.impl.DSL;
@@ -38,6 +42,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
@@ -101,8 +106,15 @@ public class FqlToSqlConverterService {
    */
   public static Condition getSqlCondition(FqlCondition<?> fqlCondition, EntityType entityType) {
     if (fqlCondition instanceof FieldCondition<?> fieldCondition) {
-      final org.jooq.Field<Object> field = field(fieldCondition, entityType);
       Field fqmField = getField(fieldCondition, entityType);
+      if (fqmField.getDataType() instanceof MarcType) {
+        MarcQueryContext marcQueryContext =
+          MarcSqlFactory.createQueryContext(entityType, fieldCondition.field().getColumnName())
+            .orElseThrow(() -> new FieldNotFoundException(entityType.getName(), fieldCondition.field()));
+        return handleMarcCondition(fieldCondition, entityType, marcQueryContext);
+      }
+
+      final org.jooq.Field<Object> field = field(fieldCondition, entityType);
 
       Condition validation = null;
       if (Boolean.TRUE.equals(fqmField.getValidated())) {
@@ -145,14 +157,8 @@ public class FqlToSqlConverterService {
       return arrayOverlap(cast(field, String[].class), valueArray);
     }
     if (JSONB_ARRAY_TYPE.equals(dataType)) {
-      Field entityField = getField(equalsCondition, entityType);
-      if (entityField.getValueFunction() != null) {
-        var transformedValue = valueField(equalsCondition.value(), equalsCondition, entityType);
-        return DSL.condition("{0} @> jsonb_build_array({1}::text)", field.cast(JSONB.class), transformedValue);
-      } else {
-        var jsonbValue = inline("[\"" + equalsCondition.value() + "\"]");
-        return DSL.condition("{0} @> {1}::jsonb", field.cast(JSONB.class), jsonbValue);
-      }
+      var transformedValue = valueField(equalsCondition.value(), equalsCondition, entityType);
+      return DSL.condition("{0} @> jsonb_build_array({1}::text)", field.cast(JSONB.class), transformedValue);
     }
     String filterFieldDataType = getFieldForFiltering(equalsCondition, entityType).getDataType().getDataType();
     if (RANGED_UUID_TYPE.equals(filterFieldDataType) || OPEN_UUID_TYPE.equals(filterFieldDataType)) {
@@ -175,14 +181,8 @@ public class FqlToSqlConverterService {
       var valueArray = cast(array(valueField(notEqualsCondition.value(), notEqualsCondition, entityType)), String[].class);
       baseCondition = not(arrayOverlap(cast(field, String[].class), valueArray));
     } else if (JSONB_ARRAY_TYPE.equals(dataType)) {
-      Field entityField = getField(notEqualsCondition, entityType);
-      if (entityField.getValueFunction() != null) {
-        var transformedValue = valueField(notEqualsCondition.value(), notEqualsCondition, entityType);
-        baseCondition = DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field.cast(JSONB.class), transformedValue);
-      } else {
-        var jsonbValue = inline("[\"" + notEqualsCondition.value() + "\"]");
-        baseCondition = DSL.condition("NOT({0} @> {1}::jsonb)", field.cast(JSONB.class), jsonbValue);
-      }
+      var transformedValue = valueField(notEqualsCondition.value(), notEqualsCondition, entityType);
+      baseCondition = DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field.cast(JSONB.class), transformedValue);
     } else if (RANGED_UUID_TYPE.equals(filterFieldDataType) || OPEN_UUID_TYPE.equals(filterFieldDataType)) {
       try {
         UUID uuidValue = UUID.fromString((String) notEqualsCondition.value());
@@ -271,17 +271,11 @@ public class FqlToSqlConverterService {
     }
 
     if (JSONB_ARRAY_TYPE.equals(dataType)) {
-      Field entityField = getField(inCondition, entityType);
       List<Condition> conditionList = inCondition
         .value().stream()
         .map(val -> {
-          if (entityField.getValueFunction() != null) {
-            var transformedValue = valueField(val, inCondition, entityType);
-            return DSL.condition("{0} @> jsonb_build_array({1}::text)", field.cast(JSONB.class), transformedValue);
-          } else {
-            var jsonbValue = inline("[\"" + val + "\"]");
-            return DSL.condition("{0} @> {1}::jsonb", field.cast(JSONB.class), jsonbValue);
-          }
+          var transformedValue = valueField(val, inCondition, entityType);
+          return DSL.condition("{0} @> jsonb_build_array({1}::text)", field.cast(JSONB.class), transformedValue);
         })
         .toList();
       return or(conditionList);
@@ -320,17 +314,11 @@ public class FqlToSqlConverterService {
     }
 
     if (JSONB_ARRAY_TYPE.equals(dataType)) {
-      Field entityField = getField(notInCondition, entityType);
       List<Condition> conditionList = notInCondition
         .value().stream()
         .map(val -> {
-          if (entityField.getValueFunction() != null) {
-            var transformedValue = valueField(val, notInCondition, entityType);
-            return DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field.cast(JSONB.class), transformedValue);
-          } else {
-            var jsonbValue = inline("[\"" + val + "\"]");
-            return DSL.condition("NOT({0} @> {1}::jsonb)", field.cast(JSONB.class), jsonbValue);
-          }
+          var transformedValue = valueField(val, notInCondition, entityType);
+          return DSL.condition("NOT({0} @> jsonb_build_array({1}::text))", field.cast(JSONB.class), transformedValue);
         })
         .toList();
       return and(conditionList);
@@ -397,17 +385,91 @@ public class FqlToSqlConverterService {
   }
 
   private static Condition handleContains(ContainsCondition containsCondition, EntityType entityType, org.jooq.Field<Object> field) {
+    String dataType = getFieldDataTypeName(entityType, containsCondition);
+    if (ARRAY_TYPE.equals(dataType)) {
+      return condition("exists (select 1 from unnest({0}) where unnest ilike {1})", field, DSL.concat(inline("%"), valueField(containsCondition.value(), containsCondition, entityType), inline("%")));
+    }
+    if (JSONB_ARRAY_TYPE.equals(dataType)) {
+      return condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem ilike {1})", field.cast(JSONB.class), DSL.concat(inline("%"), valueField(containsCondition.value(), containsCondition, entityType), inline("%")));
+    }
     return caseInsensitiveComparison(containsCondition, entityType, field, containsCondition.value(),
       org.jooq.Field::containsIgnoreCase, org.jooq.Field::contains);
+  }
+
+  private static Condition handleMarcCondition(FieldCondition<?> fieldCondition, EntityType entityType,
+                                               MarcQueryContext marcQueryContext) {
+    MarcFieldName marcField = marcQueryContext.marcField();
+    Object conditionValue = fieldCondition.value();
+    if (conditionValue == null || conditionValue instanceof List<?> values && values.stream().anyMatch(Objects::isNull)) {
+      throw new InvalidFqlException(
+        fieldCondition.toString(),
+        Map.of(fieldCondition.field().toString(), "MARC field values must not be null")
+      );
+    }
+    if (marcField.isIndicatorTarget()) {
+      return handleMarcIndicatorCondition(fieldCondition, entityType, marcQueryContext);
+    }
+    BiFunction<Object, FieldCondition<?>, org.jooq.Field<String>> marcValueField = marcField.isPositionTarget()
+      ? (value, condition) -> positionValueField(value, condition, entityType, marcField)
+      : (value, condition) -> marcQueryValueField(value, condition, entityType);
+    return switch (fieldCondition) {
+      case EqualsCondition equalsCondition -> marcRowComparison(marcQueryContext, "=",
+        marcValueField.apply(equalsCondition.value(), equalsCondition), true);
+      case NotEqualsCondition notEqualsCondition -> marcRowComparison(marcQueryContext, "=",
+        marcValueField.apply(notEqualsCondition.value(), notEqualsCondition), false);
+      case InCondition inCondition -> or(inCondition.value().stream()
+        .map(value -> marcRowComparison(marcQueryContext, "=", marcValueField.apply(value, inCondition), true))
+        .toList());
+      case NotInCondition notInCondition -> and(notInCondition.value().stream()
+        .map(value -> marcRowComparison(marcQueryContext, "=", marcValueField.apply(value, notInCondition), false))
+        .toList());
+      // Plain text comparisons rather than LIKE, so characters like % and _ in the value are matched literally.
+      case StartsWithCondition startsWithCondition -> condition(marcQueryContext.existsClause("starts_with(%s, {0})"),
+        marcValueField.apply(startsWithCondition.value(), startsWithCondition));
+      case ContainsCondition containsCondition -> condition(marcQueryContext.existsClause("strpos(%s, {0}) > 0"),
+        marcValueField.apply(containsCondition.value(), containsCondition));
+      case EmptyCondition emptyCondition -> handleMarcEmpty(emptyCondition, marcQueryContext);
+      default -> throw new InvalidFqlException(
+        fieldCondition.toString(),
+        Map.of(fieldCondition.field().toString(),
+          "MARC fields support only the eq, ne, in, nin, starts_with, contains, and empty operators")
+      );
+    };
+  }
+
+  /**
+   * Indicators are coded single characters, so only equality-style operators (eq/ne/in/nin) are meaningful;
+   * text and presence operators are rejected. The public {@code blank} token maps to the stored {@code '#'}
+   * (a raw {@code '#'} is also accepted).
+   */
+  private static Condition handleMarcIndicatorCondition(FieldCondition<?> fieldCondition, EntityType entityType,
+                                                        MarcQueryContext marcQueryContext) {
+    return switch (fieldCondition) {
+      case EqualsCondition equalsCondition -> marcRowComparison(marcQueryContext, "=",
+        indicatorValueField(equalsCondition.value(), equalsCondition, entityType), true);
+      case NotEqualsCondition notEqualsCondition -> marcRowComparison(marcQueryContext, "=",
+        indicatorValueField(notEqualsCondition.value(), notEqualsCondition, entityType), false);
+      case InCondition inCondition -> or(inCondition.value().stream()
+        .map(value -> marcRowComparison(marcQueryContext, "=", indicatorValueField(value, inCondition, entityType), true))
+        .toList());
+      case NotInCondition notInCondition -> and(notInCondition.value().stream()
+        .map(value -> marcRowComparison(marcQueryContext, "=", indicatorValueField(value, notInCondition, entityType), false))
+        .toList());
+      default -> throw new InvalidFqlException(
+        fieldCondition.toString(),
+        Map.of(fieldCondition.field().toString(),
+          "MARC indicator fields support only the eq, ne, in, and nin operators")
+      );
+    };
   }
 
   private static Condition handleStartsWith(StartsWithCondition startsWithCondition, EntityType entityType, org.jooq.Field<Object> field) {
     String dataType = getFieldDataTypeName(entityType, startsWithCondition);
     if (ARRAY_TYPE.equals(dataType)) {
-      return condition("exists (select 1 from unnest({0}) where unnest like {1})", field, DSL.concat(valueField(startsWithCondition.value(), startsWithCondition, entityType), inline("%")));
+      return condition("exists (select 1 from unnest({0}) where unnest ilike {1})", field, DSL.concat(valueField(startsWithCondition.value(), startsWithCondition, entityType), inline("%")));
     }
     if (JSONB_ARRAY_TYPE.equals(dataType)) {
-      return condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem like {1})", field.cast(JSONB.class), DSL.concat(valueField(startsWithCondition.value(), startsWithCondition, entityType), inline("%")));
+      return condition("exists (select 1 from jsonb_array_elements_text({0}) as elem where elem ilike {1})", field.cast(JSONB.class), DSL.concat(valueField(startsWithCondition.value(), startsWithCondition, entityType), inline("%")));
     }
     return caseInsensitiveComparison(startsWithCondition, entityType, field, startsWithCondition.value(),
       org.jooq.Field::startsWithIgnoreCase, org.jooq.Field::startsWith);
@@ -494,6 +556,12 @@ public class FqlToSqlConverterService {
       default -> field.isNull();
     };
     return isEmpty ? empty : empty.not();
+  }
+
+  private static Condition handleMarcEmpty(EmptyCondition emptyCondition, MarcQueryContext marcQueryContext) {
+    boolean isEmpty = Boolean.TRUE.equals(emptyCondition.value());
+    Condition present = condition(marcQueryContext.presenceClause());
+    return isEmpty ? present.not() : present;
   }
 
   private static Condition validateCondition(org.jooq.Field<?> field, String dataType) {
@@ -728,6 +796,55 @@ public class FqlToSqlConverterService {
     }
     return inline ? inline(value) : DSL.val(value);
   }
+
+  private static org.jooq.Field<String> marcQueryValueField(Object value, FieldCondition<?> condition, EntityType entityType) {
+    return valueField(value == null ? null : value.toString(), condition, entityType);
+  }
+
+  // Like marcQueryValueField, but maps the public "blank" indicator token to its stored value '#'. A raw '#'
+  // passes through unchanged.
+  private static org.jooq.Field<String> indicatorValueField(Object value, FieldCondition<?> condition, EntityType entityType) {
+    String resolved = value == null ? null : value.toString();
+    if ("blank".equalsIgnoreCase(resolved)) {
+      resolved = "#";
+    }
+    return valueField(resolved, condition, entityType);
+  }
+
+  // Like indicatorValueField, but for byte positions: starts_with/contains apply only to ranges, and "blank" maps to
+  // '#' on a single position and is rejected on a range.
+  private static org.jooq.Field<String> positionValueField(Object value, FieldCondition<?> condition,
+                                                          EntityType entityType, MarcFieldName marcField) {
+    boolean singlePosition = marcField.position().equals(marcField.endPosition());
+    if (singlePosition && (condition instanceof StartsWithCondition || condition instanceof ContainsCondition)) {
+      throw new InvalidFqlException(
+        condition.toString(),
+        Map.of(condition.field().toString(),
+          "The starts_with and contains operators apply only to MARC position ranges, not single positions")
+      );
+    }
+    String resolved = Objects.toString(value, null);
+    if ("blank".equalsIgnoreCase(resolved)) {
+      if (!singlePosition) {
+        throw new InvalidFqlException(
+          condition.toString(),
+          Map.of(condition.field().toString(),
+            "The blank token applies only to single MARC positions; use '#' for each blank position in a range "
+              + "(e.g. '###')")
+        );
+      }
+      resolved = "#";
+    }
+    return valueField(resolved, condition, entityType);
+  }
+
+  private static Condition marcRowComparison(MarcQueryContext marcQueryContext,
+                                             String operator,
+                                             org.jooq.Field<String> valueField,
+                                             boolean existsMatch) {
+    return condition(marcQueryContext.existsClause(operator, existsMatch), valueField);
+  }
+
 
   // Determine whether the value should be inlined in the generated SQL. Inlining certain values can provide a
   // performance benefit without much drawback.

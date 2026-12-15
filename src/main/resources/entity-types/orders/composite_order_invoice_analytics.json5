@@ -40,8 +40,18 @@
       targetField: 'po_line_id',
       sourceField: 'pol.id',
       overrideJoinDirection: "left",
+      useIdColumns: true,
       essentialOnly: true,
       order: 40,
+    },
+    {
+      alias: 'invoice_line',
+      type: 'entity-type',
+      targetId: '1373f063-8b86-48cc-832d-68b4d0dd44fc', // simple_invoice_line
+      targetField: 'id',
+      sourceField: 'invoice_line_fund_distribution.invoice_line_id',
+      essentialOnly: true,
+      order: 45,
     },
     {
       alias: 'invoice',
@@ -199,11 +209,6 @@
         entityTypeId: 'e61f988a-1d47-4b16-b8be-220a1c38ca8a',
         columnName: 'name'
       },
-      valueSourceApi: {
-        path: 'finance/fiscal-years',
-        valueJsonPath: '$.fiscalYears.*.id',
-        labelJsonPath: '$.fiscalYears.*.name'
-      }
-    }
+    },
   ]
 }

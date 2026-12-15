@@ -23,15 +23,6 @@
       essential: true,
       hidden: true,
       valueGetter: ':sourceAlias.id',
-      source: {
-        columnName: 'id',
-        entityTypeId: '8b0eba45-d006-4ceb-811f-254808f3eb1d',
-      },
-      valueSourceApi: {
-        path: 'item-damaged-statuses',
-        valueJsonPath: '$.itemDamageStatuses.*.id',
-        labelJsonPath: '$.itemDamageStatuses.*.id',
-      },
     },
     {
       name: 'name',
@@ -47,10 +38,6 @@
         ${tenant_id}_mod_inventory_storage.f_unaccent (:sourceAlias.jsonb->>'name'::text)\
       )",
       valueFunction: 'lower(${tenant_id}_mod_inventory_storage.f_unaccent (:value))',
-      source: {
-        columnName: 'name',
-        entityTypeId: '8b0eba45-d006-4ceb-811f-254808f3eb1d',
-      },
       idColumnName: 'id',
       valueSourceApi: {
         path: 'item-damaged-statuses',

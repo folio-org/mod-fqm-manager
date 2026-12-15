@@ -29,6 +29,7 @@ import org.folio.querytool.domain.dto.ValueWithLabel;
 import org.folio.spring.FolioExecutionContext;
 import org.folio.spring.i18n.service.TranslationService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -41,6 +42,9 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.stream.Stream;
 
@@ -100,6 +104,15 @@ class EntityTypeServiceTest {
   @Spy
   @InjectMocks
   private EntityTypeService entityTypeService;
+
+  @BeforeEach
+  void setUpTranslationService() {
+    lenient().when(translationService.format(
+      eq("mod-fqm-manager.languages.disambiguated"),
+      eq("label"), anyString(),
+      eq("code"), anyString()
+    )).thenAnswer(invocation -> "%s [%s]".formatted(invocation.getArgument(2), invocation.getArgument(4)));
+  }
 
   @Test
   void shouldGetEntityTypeDefinitionIncludingHidden() {
@@ -206,6 +219,32 @@ class EntityTypeServiceTest {
     verify(localizationService, times(1)).getEntityTypeLabel(et2);
 
     verifyNoMoreInteractions(repo, localizationService);
+  }
+
+  @Test
+  void shouldIncludeCreatedAtAndUpdatedAtForCustomEntityTypes() {
+    UUID id = new UUID(1, 1);
+    String createdAtStr = "2024-01-15T10:00:00Z";
+    String updatedAtStr = "2024-06-20T12:00:00Z";
+    var et = new EntityType(id.toString(), "label_01", false);
+    et.putAdditionalProperty("isCustom", true);
+    et.putAdditionalProperty("createdAt", createdAtStr);
+    et.putAdditionalProperty("updatedAt", updatedAtStr);
+
+    var customEntityType = new CustomEntityType().id(id.toString()).isCustom(true);
+    when(repo.getEntityTypeDefinitions(Set.of(id), null)).thenReturn(Stream.of(et));
+    when(repo.getCustomEntityType(id)).thenReturn(customEntityType);
+    when(permissionsService.canUserAccessCustomEntityType(customEntityType)).thenReturn(true);
+    when(localizationService.getEntityTypeLabel(et)).thenReturn("label_01");
+
+    List<EntityTypeSummary> result = entityTypeService.getEntityTypeSummary(Set.of(id), false, false);
+
+    assertEquals(1, result.size());
+    EntityTypeSummary summary = result.get(0);
+    assertEquals(id, summary.getId());
+    assertTrue(summary.getIsCustom());
+    assertEquals(OffsetDateTime.ofInstant(Instant.parse(createdAtStr), ZoneOffset.UTC), summary.getCreatedAt());
+    assertEquals(OffsetDateTime.ofInstant(Instant.parse(updatedAtStr), ZoneOffset.UTC), summary.getUpdatedAt());
   }
 
   @Test
@@ -591,7 +630,7 @@ class EntityTypeServiceTest {
   }
 
   @Test
-  void shouldReturnLanguagesFromApi() {
+  void shouldTranslateLanguageCodesFromApiWithCodeFallbackForUnknownValues() {
     UUID entityTypeId = UUID.randomUUID();
     List<String> tenantList = List.of(TENANT_ID);
     String valueColumnName = "languages";
@@ -607,32 +646,7 @@ class EntityTypeServiceTest {
 
     when(entityTypeFlatteningService.getFlattenedEntityType(entityTypeId, null, false)).thenReturn(entityType);
     when(crossTenantQueryService.getTenantsToQuery(entityType)).thenReturn(tenantList);
-    when(languageClient.get(TENANT_ID)).thenReturn("""
-           {
-             "facets": {
-               "languages": {
-                 "values": [
-                   {
-                     "id": "eng",
-                     "value": "eng"
-                   },
-                   {
-                     "id": "ger",
-                     "value": "ger"
-                   },
-                   {
-                     "id": "fre",
-                     "value": "fre"
-                   },
-                   {
-                     "id": "xyze",
-                     "value": "xyze"
-                   }
-                 ]
-               }
-             }
-           }
-      """);
+    when(languageClient.getCodes(TENANT_ID)).thenReturn(List.of("eng", "ger", "fre", "xyze"));
 
     ColumnValues actualColumnValueLabel = entityTypeService.getFieldValues(entityTypeId, valueColumnName, "e");
 
@@ -646,7 +660,7 @@ class EntityTypeServiceTest {
   }
 
   @Test
-  void shouldReturnLocalizedLanguagesFromApi() {
+  void shouldUseTranslatedLanguageLabelsForConfiguredLocale() {
     UUID entityTypeId = UUID.randomUUID();
     List<String> tenantList = List.of(TENANT_ID);
     String valueColumnName = "languages";
@@ -663,40 +677,47 @@ class EntityTypeServiceTest {
     when(executionContext.getTenantId()).thenReturn(TENANT_ID);
     when(entityTypeFlatteningService.getFlattenedEntityType(entityTypeId, TENANT_ID, false)).thenReturn(entityType);
     when(crossTenantQueryService.getTenantsToQuery(entityType)).thenReturn(tenantList);
-    when(languageClient.get(TENANT_ID)).thenReturn("""
-           {
-             "facets": {
-               "languages": {
-                 "values": [
-                   {
-                     "id": "eng",
-                     "value": "eng"
-                   },
-                   {
-                     "id": "ger",
-                     "value": "ger"
-                   },
-                   {
-                     "id": "mus",
-                     "value": "mus"
-                   },
-                   {
-                     "id": "",
-                     "value": ""
-                   }
-                 ]
-               }
-             }
-           }
-      """);
+    when(languageClient.getCodes(TENANT_ID)).thenReturn(List.of("eng", "ger"));
     when(localeClient.getLocaleSettings()).thenReturn(new LocaleSettings("de-DE", "USD", "UTC", "latn"));
+    when(translationService.format("mod-fqm-manager.languages.eng")).thenReturn("Englisch");
+    when(translationService.format("mod-fqm-manager.languages.ger")).thenReturn("Deutsch");
 
     ColumnValues actualColumnValueLabel = entityTypeService.getFieldValues(entityTypeId, valueColumnName, "");
 
     ColumnValues expectedColumnValues = new ColumnValues().content(List.of(
-      new ValueWithLabel().value("mus").label("Creek"),
       new ValueWithLabel().value("ger").label("Deutsch"),
       new ValueWithLabel().value("eng").label("Englisch")
+    ));
+    assertEquals(expectedColumnValues, actualColumnValueLabel);
+  }
+
+  @Test
+  void shouldLocalizeAndDisambiguateLanguageCodes() {
+    UUID entityTypeId = UUID.randomUUID();
+    List<String> tenantList = List.of(TENANT_ID);
+    String valueColumnName = "languages";
+    EntityType entityType = new EntityType()
+      .id(entityTypeId.toString())
+      .name("the entity type")
+      .columns(List.of(new EntityTypeColumn()
+        .name(valueColumnName)
+        .source(new SourceColumn(entityTypeId, valueColumnName)
+          .name("languages")
+          .type(SourceColumn.TypeEnum.FQM))
+      ));
+
+    when(executionContext.getTenantId()).thenReturn(TENANT_ID);
+    when(entityTypeFlatteningService.getFlattenedEntityType(entityTypeId, TENANT_ID, false)).thenReturn(entityType);
+    when(crossTenantQueryService.getTenantsToQuery(entityType)).thenReturn(tenantList);
+    when(languageClient.getCodes(TENANT_ID)).thenReturn(List.of("de", "ger"));
+    when(localeClient.getLocaleSettings()).thenReturn(new LocaleSettings("de-DE", "USD", "UTC", "latn"));
+    when(translationService.format("mod-fqm-manager.languages.ger")).thenReturn("Deutsch");
+
+    ColumnValues actualColumnValueLabel = entityTypeService.getFieldValues(entityTypeId, valueColumnName, "");
+
+    ColumnValues expectedColumnValues = new ColumnValues().content(List.of(
+      new ValueWithLabel().value("de").label("Deutsch [de]"),
+      new ValueWithLabel().value("ger").label("Deutsch [ger]")
     ));
     assertEquals(expectedColumnValues, actualColumnValueLabel);
   }
@@ -718,7 +739,7 @@ class EntityTypeServiceTest {
 
     when(entityTypeFlatteningService.getFlattenedEntityType(entityTypeId, null, false)).thenReturn(entityType);
     when(crossTenantQueryService.getTenantsToQuery(entityType)).thenReturn(tenantList);
-    when(languageClient.get(TENANT_ID)).thenThrow(HttpClientErrorException.BadRequest.class);
+    when(languageClient.getCodes(TENANT_ID)).thenThrow(HttpClientErrorException.BadRequest.class);
 
     assertDoesNotThrow(() -> entityTypeService.getFieldValues(entityTypeId, valueColumnName, ""));
   }
@@ -1527,6 +1548,7 @@ class EntityTypeServiceTest {
     // Ensure this goes through the API path and not the query processor
     verify(crossTenantHttpClient).get(eq("path"), anyMap(), eq(TENANT_ID));
     verify(queryProcessorService, never()).processQuery(any(), any(), any(), any());
+    verify(permissionsService, never()).verifyUserHasNecessaryPermissions(any(EntityType.class), anyBoolean());
   }
 
   @ParameterizedTest

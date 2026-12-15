@@ -46,8 +46,13 @@
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__other__notes__note',
       filterValueGetter: ':src__other__notes__note.type_id',
-      hidden: true,
+      hidden: false,
       essential: true,
+      valueSourceApi: {
+        path: 'note-types',
+        valueJsonPath: '$.noteTypes.*.id',
+        labelJsonPath: '$.noteTypes.*.name',
+      },
       joinsTo: [
         {
           targetId: '5cba8da3-3203-59a4-ad79-f91401850d9f',
@@ -90,6 +95,19 @@
       queryable: true,
       visibleByDefault: false,
       valueGetter: ':src__other__notes__note.content',
+      sourceAlias: 'src__other__notes__note',
+      queryOnly: false,
+      hidden: false,
+      essential: true,
+    },
+    {
+      name: 'indexed_content',
+      dataType: {
+        dataType: 'stringType',
+      },
+      queryable: true,
+      visibleByDefault: false,
+      valueGetter: ':src__other__notes__note.indexed_content',
       sourceAlias: 'src__other__notes__note',
       queryOnly: false,
       hidden: false,
@@ -142,7 +160,7 @@
       essential: true,
     },
     {
-      name: 'metadata_created_date',
+      name: 'created_date',
       dataType: {
         dataType: 'dateTimeType',
       },
@@ -155,7 +173,7 @@
       sourceAlias: 'src__other__notes__note',
     },
     {
-      name: 'metadata_created_by_user_id',
+      name: 'created_by',
       dataType: {
         dataType: 'rangedUUIDType',
       },
@@ -183,7 +201,7 @@
       sourceAlias: 'src__other__notes__note',
     },
     {
-      name: 'metadata_updated_date',
+      name: 'updated_date',
       dataType: {
         dataType: 'dateTimeType',
       },
@@ -196,7 +214,7 @@
       sourceAlias: 'src__other__notes__note',
     },
     {
-      name: 'metadata_updated_by_user_id',
+      name: 'updated_by',
       dataType: {
         dataType: 'rangedUUIDType',
       },

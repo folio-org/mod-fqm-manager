@@ -164,7 +164,7 @@ class RequestItemReconciliationEntityTypeTest {
       "Description must state the row grain"
     );
     assertTrue(
-      translations.get(TRANSLATION_PREFIX + "._description").asString().contains("item is optional"),
+      translations.get(TRANSLATION_PREFIX + "._description").asString().contains("requests without a linked item are still included"),
       "Description must state the optional item behavior"
     );
     for (String alias : EXPECTED_ALIASES) {

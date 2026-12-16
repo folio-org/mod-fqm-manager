@@ -90,6 +90,10 @@ public class FqlToSqlConverterService {
   private static final String DATE_TYPE = "dateType";
   private static final String OBJECT_TYPE = "objectType";
   private static final int INLINE_STRING_CHARACTER_LIMIT = 32;
+  // Users write a blank as a backslash in the Leader, 006/007/008 and indicators, matching quickMARC. SRS stores it as
+  // '#' in the leader view and the indicator columns, and as a space in 006/007/008 values.
+  private static final String STORED_BLANK_HASH = "#";
+  private static final String STORED_BLANK_SPACE = " ";
 
   private final FqlService fqlService;
 
@@ -409,9 +413,7 @@ public class FqlToSqlConverterService {
     if (marcField.isIndicatorTarget()) {
       return handleMarcIndicatorCondition(fieldCondition, entityType, marcQueryContext);
     }
-    BiFunction<Object, FieldCondition<?>, org.jooq.Field<String>> marcValueField = marcField.isPositionTarget()
-      ? (value, condition) -> positionValueField(value, condition, entityType, marcField)
-      : (value, condition) -> marcQueryValueField(value, condition, entityType);
+    BiFunction<Object, FieldCondition<?>, org.jooq.Field<String>> marcValueField = marcValueFieldFor(marcField, entityType);
     return switch (fieldCondition) {
       case EqualsCondition equalsCondition -> marcRowComparison(marcQueryContext, "=",
         marcValueField.apply(equalsCondition.value(), equalsCondition), true);
@@ -437,10 +439,21 @@ public class FqlToSqlConverterService {
     };
   }
 
+  private static BiFunction<Object, FieldCondition<?>, org.jooq.Field<String>> marcValueFieldFor(MarcFieldName marcField,
+                                                                                               EntityType entityType) {
+    if (marcField.isPositionTarget()) {
+      return (value, condition) -> positionValueField(value, condition, entityType, marcField);
+    }
+    if (MarcSqlFactory.isWholeControlFieldWithBlanks(marcField)) {
+      return (value, condition) -> blankAwareValueField(Objects.toString(value, null), STORED_BLANK_SPACE, condition, entityType);
+    }
+    return (value, condition) -> marcQueryValueField(value, condition, entityType);
+  }
+
   /**
    * Indicators are coded single characters, so only equality-style operators (eq/ne/in/nin) are meaningful;
-   * text and presence operators are rejected. The public {@code blank} token maps to the stored {@code '#'}
-   * (a raw {@code '#'} is also accepted).
+   * text and presence operators are rejected. A blank is written as a backslash (or the {@code blank} token) and
+   * maps to the stored {@code '#'}; a raw {@code '#'} or a space is rejected.
    */
   private static Condition handleMarcIndicatorCondition(FieldCondition<?> fieldCondition, EntityType entityType,
                                                         MarcQueryContext marcQueryContext) {
@@ -801,18 +814,34 @@ public class FqlToSqlConverterService {
     return valueField(value == null ? null : value.toString(), condition, entityType);
   }
 
-  // Like marcQueryValueField, but maps the public "blank" indicator token to its stored value '#'. A raw '#'
-  // passes through unchanged.
-  private static org.jooq.Field<String> indicatorValueField(Object value, FieldCondition<?> condition, EntityType entityType) {
-    String resolved = value == null ? null : value.toString();
-    if ("blank".equalsIgnoreCase(resolved)) {
-      resolved = "#";
+  // Rejects '#' and spaces (only a backslash means blank, so a stored blank typed as such would silently mean
+  // something else), then maps each backslash to the stored blank and builds the comparison value.
+  private static org.jooq.Field<String> blankAwareValueField(String value, String storedBlank,
+                                                             FieldCondition<?> condition, EntityType entityType) {
+    if (value == null) {
+      return valueField(null, condition, entityType);
     }
-    return valueField(resolved, condition, entityType);
+    if (value.chars().anyMatch(c -> c == '#' || Character.isWhitespace(c) || Character.isSpaceChar(c))) {
+      throw new InvalidFqlException(
+        condition.toString(),
+        Map.of(condition.field().toString(), "Use \\ for a blank")
+      );
+    }
+    return valueField(value.replace("\\", storedBlank), condition, entityType);
+  }
+
+  // Indicators: the public "blank" token and a backslash both map to the stored '#'.
+  private static org.jooq.Field<String> indicatorValueField(Object value, FieldCondition<?> condition, EntityType entityType) {
+    String resolved = Objects.toString(value, null);
+    if ("blank".equalsIgnoreCase(resolved)) {
+      return valueField(STORED_BLANK_HASH, condition, entityType);
+    }
+    return blankAwareValueField(resolved, STORED_BLANK_HASH, condition, entityType);
   }
 
   // Like indicatorValueField, but for byte positions: starts_with/contains apply only to ranges, and "blank" maps to
-  // '#' on a single position and is rejected on a range.
+  // the stored blank on a single position and is rejected on a range. A backslash maps to '#' in the leader and to a
+  // space in 006/007/008.
   private static org.jooq.Field<String> positionValueField(Object value, FieldCondition<?> condition,
                                                           EntityType entityType, MarcFieldName marcField) {
     boolean singlePosition = marcField.position().equals(marcField.endPosition());
@@ -823,19 +852,20 @@ public class FqlToSqlConverterService {
           "The starts_with and contains operators apply only to MARC position ranges, not single positions")
       );
     }
+    String storedBlank = marcField.isLeader() ? STORED_BLANK_HASH : STORED_BLANK_SPACE;
     String resolved = Objects.toString(value, null);
     if ("blank".equalsIgnoreCase(resolved)) {
       if (!singlePosition) {
         throw new InvalidFqlException(
           condition.toString(),
           Map.of(condition.field().toString(),
-            "The blank token applies only to single MARC positions; use '#' for each blank position in a range "
-              + "(e.g. '###')")
+            "The blank token applies only to single MARC positions; use \\ for each blank position in a range "
+              + "(e.g. \\\\\\)")
         );
       }
-      resolved = "#";
+      return valueField(storedBlank, condition, entityType);
     }
-    return valueField(resolved, condition, entityType);
+    return blankAwareValueField(resolved, storedBlank, condition, entityType);
   }
 
   private static Condition marcRowComparison(MarcQueryContext marcQueryContext,

@@ -33,12 +33,19 @@ import org.folio.querytool.domain.dto.Field;
  * in marc_indexers, but in marc_indexers_leader, which holds one row per record with the leader pre-split into
  * position columns. They correlate against the same {@code marc} placeholder. Control-field positions
  * ({@code marc_008_p06}, {@code marc_006_p00}) are supported via src_srs_marc_indexers, applying a
- * {@code replace(lower(substring(...)), ' ', '#')} expression over {@code marc.value}.
+ * {@code lower(substring(...))} expression over {@code marc.value}.
+ *
+ * <p>Blanks: users write a blank as a backslash, matching quickMARC. Matching compares the value mapped to how SRS
+ * stores a blank ({@code '#'} in the leader view and the indicator columns, a space in 006/007/008 values) against
+ * the data as stored; only the value getters, which feed the results, translate the stored blank back to a
+ * backslash. The mapping of the user's value lives in {@code FqlToSqlConverterService}.
  */
 @UtilityClass
 public class MarcSqlFactory {
   private static final int MAX_LEADER_POSITION = 22;
   private static final Set<String> POSITION_QUERY_TAGS = Set.of("006", "007", "008");
+  // The backslash users see for a blank, as a SQL string literal.
+  private static final String BLANK_DISPLAY_LITERAL = "'\\'";
   private static final String MARC_INDEXERS_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers";
   private static final String MARC_INDEXERS_LEADER_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers_leader";
   // The leader columns stored by marc_indexers_leader, in order, with the inclusive position range each holds.
@@ -150,6 +157,20 @@ public class MarcSqlFactory {
       .valueFunction(MARC_VALUE_FUNCTION));
   }
 
+  /**
+   * True for a whole 006, 007 or 008 value (e.g. {@code marc_008}): a fixed-length field whose blanks are real spaces
+   * in the data and are written as a backslash by users. Other tags, subfields, indicators and positions are not.
+   */
+  public static boolean isWholeControlFieldWithBlanks(MarcFieldName marcField) {
+    return !marcField.isLeader()
+      && !marcField.isPositionTarget()
+      && !marcField.isIndicatorTarget()
+      && marcField.subfield() == null
+      && marcField.ind1Value() == null
+      && marcField.ind2Value() == null
+      && POSITION_QUERY_TAGS.contains(marcField.tag());
+  }
+
   public static Optional<MarcQueryContext> createQueryContext(EntityType entityType, String fieldName) {
     Optional<MarcFieldName> parsedField = MarcFieldFactory.parse(fieldName);
     Optional<EntityTypeColumn> placeholder =
@@ -185,16 +206,23 @@ public class MarcSqlFactory {
     // duplication to the distinct indicator value(s). Subfield/tag values are aggregated as-is, since their
     // repetition is meaningful.
     String distinct = marcField.isIndicatorTarget() ? "DISTINCT " : "";
+    // The data keeps its blanks as '#' (indicators) or spaces (whole 006/007/008 values); results show backslashes.
+    String aggregated = "marc." + targetColumn;
+    if (marcField.isIndicatorTarget()) {
+      aggregated = "replace(%s, '#', %s)".formatted(aggregated, BLANK_DISPLAY_LITERAL);
+    } else if (isWholeControlFieldWithBlanks(marcField)) {
+      aggregated = "replace(%s, ' ', %s)".formatted(aggregated, BLANK_DISPLAY_LITERAL);
+    }
     return """
       (
-        SELECT COALESCE(jsonb_agg(%smarc.%s) FILTER (WHERE marc.%s IS NOT NULL), '[]'::jsonb)
+        SELECT COALESCE(jsonb_agg(%s%s) FILTER (WHERE marc.%s IS NOT NULL), '[]'::jsonb)
         FROM %s marc
         WHERE marc.marc_id = %s
           AND marc.field_no = '%s'%s%s
       )
     """.formatted(
       distinct,
-      targetColumn,
+      aggregated,
       targetColumn,
       interpolateTenant(MARC_INDEXERS_VIEW, tenantId),
       marcIdGetter,
@@ -208,12 +236,13 @@ public class MarcSqlFactory {
     String position = leaderPositionExpression(marcField);
     return """
       (
-        SELECT COALESCE(jsonb_agg(%s) FILTER (WHERE %s <> ''), '[]'::jsonb)
+        SELECT COALESCE(jsonb_agg(replace(%s, '#', %s)) FILTER (WHERE %s <> ''), '[]'::jsonb)
         FROM %s marc
         WHERE marc.marc_id = %s
       )
     """.formatted(
       position,
+      BLANK_DISPLAY_LITERAL,
       position,
       interpolateTenant(MARC_INDEXERS_LEADER_VIEW, tenantId),
       marcIdGetter
@@ -222,35 +251,41 @@ public class MarcSqlFactory {
 
   private static String buildControlFieldPositionValueGetter(MarcFieldName marcField, String marcIdGetter, String tenantId) {
     String positionExpr = controlFieldPositionExpression(marcField);
-    // 006 and 007 are repeatable: preserve all values so callers can see each field instance individually.
-    // 008 is non-repeatable: DISTINCT collapses any indexer-level duplicates for a single field occurrence.
-    // FILTER (WHERE IS NOT NULL) excludes null marc.value rows while keeping empty-string results so callers
-    // can distinguish [] (no field) from [""] (field present but shorter than the queried position).
-    boolean repeatable = "006".equals(marcField.tag()) || "007".equals(marcField.tag());
-    String aggregation = repeatable ? "jsonb_agg(%s)" : "jsonb_agg(DISTINCT %s)";
+    // One entry per field occurrence (006 and 007 repeat), ordered by the whole field value so entry N of every
+    // position column of the same field comes from the same occurrence. No DISTINCT: repeated values are
+    // meaningful. An occurrence that doesn't reach the end of the range is left out by the length condition, which
+    // also excludes null values, so a missing or too-short field yields [] rather than [""].
     return """
       (
-        SELECT COALESCE(%s FILTER (WHERE %s IS NOT NULL), '[]'::jsonb)
+        SELECT COALESCE(jsonb_agg(replace(%s, ' ', %s) ORDER BY marc.value), '[]'::jsonb)
         FROM %s marc
         WHERE marc.marc_id = %s
           AND marc.field_no = '%s'
+          AND %s
       )
     """.formatted(
-      aggregation.formatted(positionExpr),
       positionExpr,
+      BLANK_DISPLAY_LITERAL,
       interpolateTenant(MARC_INDEXERS_VIEW, tenantId),
       marcIdGetter,
-      marcField.tag()
+      marcField.tag(),
+      controlFieldRangeExistsCondition(marcField)
     ).trim();
   }
 
-  // replace(lower(substring(marc.value from N for M)), ' ', '#') — extracts the requested bytes from the
-  // stored control-field string, lowercases, and normalizes spaces to '#' so callers use the same blank token
-  // as indicator queries. start+1 converts from 0-indexed position to SQL 1-indexed substring offset.
+  // lower(substring(marc.value from N for M)) — extracts the requested bytes from the stored control-field string
+  // and lowercases them. A blank stays a real space here: matching compares against the data as stored.
+  // start+1 converts from 0-indexed position to SQL 1-indexed substring offset.
   private static String controlFieldPositionExpression(MarcFieldName marcField) {
     int start = marcField.position();
     int length = marcField.endPosition() - start + 1;
-    return "replace(lower(substring(marc.value from %d for %d)), ' ', '#')".formatted(start + 1, length);
+    return "lower(substring(marc.value from %d for %d))".formatted(start + 1, length);
+  }
+
+  // The whole range has to be inside the field: a range that is only partly there counts as empty rather than
+  // comparing (or showing) the bytes that do exist. Positions are 0-indexed, so the end needs a length of end + 1.
+  private static String controlFieldRangeExistsCondition(MarcFieldName marcField) {
+    return "length(marc.value) >= %d".formatted(marcField.endPosition() + 1);
   }
 
   /**
@@ -337,6 +372,9 @@ public class MarcSqlFactory {
       }
       String formatted = "marc.marc_id = %s and marc.field_no = '%s'".formatted(marcIdGetter, marcField.tag());
       StringBuilder clause = new StringBuilder(formatted);
+      if (marcField.isPositionTarget()) {
+        clause.append(" and ").append(controlFieldRangeExistsCondition(marcField));
+      }
       if (marcField.ind1Value() != null) {
         clause.append(" and lower(marc.ind1) = '%s'".formatted(marcField.ind1Value()));
       }

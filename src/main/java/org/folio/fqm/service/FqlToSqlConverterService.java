@@ -90,8 +90,6 @@ public class FqlToSqlConverterService {
   private static final String DATE_TYPE = "dateType";
   private static final String OBJECT_TYPE = "objectType";
   private static final int INLINE_STRING_CHARACTER_LIMIT = 32;
-  // Users write a blank as a backslash in the Leader, 006/007/008 and indicators, matching quickMARC. SRS stores it as
-  // '#' in the leader view and the indicator columns, and as a space in 006/007/008 values.
   private static final String STORED_BLANK_HASH = "#";
   private static final String STORED_BLANK_SPACE = " ";
 

@@ -1720,12 +1720,15 @@ class FqlToSqlConverterServiceTest {
   }
 
   @Test
-  void shouldRejectLeaderPositionAtOrBeyond23() {
-    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p24", "marc_ldr_p22_23")) {
-        var fieldNames = List.of(fieldName);
-        assertThrows(InvalidFqlException.class,
-        () -> MarcSqlFactory.addSyntheticColumns(entityType, fieldNames, "diku"),
-        "Expected rejection for " + fieldName);
+  void shouldMatchNothingOnLeaderPositionsEndingPast22() {
+    entityType = MarcSqlFactory.addSyntheticColumns(entityType, List.of("marc_ldr_p23", "marc_ldr_p20_25"), "diku");
+
+    for (String query : List.of(
+      fql("marc_ldr_p23", "$eq", "a"),
+      fql("marc_ldr_p23", "$ne", "a"),
+      fql("marc_ldr_p20_25", "$starts_with", "4")
+    )) {
+      assertTrue(renderMarcCondition(query).contains("'' <> ''"), query);
     }
   }
 

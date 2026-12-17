@@ -49,7 +49,6 @@ public class MarcSqlFactory {
   private static final String MARC_INDEXERS_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers";
   private static final String MARC_INDEXERS_LEADER_VIEW = "${tenant_id}_mod_fqm_manager.src_srs_marc_indexers_leader";
   // The leader columns stored by marc_indexers_leader, in order, with the inclusive position range each holds.
-  // Position 23 is not stored; queries targeting it or beyond are rejected early in createSyntheticColumn.
   private static final List<LeaderColumn> LEADER_COLUMNS = List.of(
     new LeaderColumn("p_00_04", 0, 4),
     new LeaderColumn("p_05", 5, 5),
@@ -126,12 +125,6 @@ public class MarcSqlFactory {
         queryContext != null ? queryContext : fieldName,
         Map.of(fieldName, "Byte-position queries are supported only for MARC fields 006, 007, 008, and LDR; '"
           + marcField.tag() + "' does not support byte-position access")
-      );
-    }
-    if (marcField.isLeader() && marcField.endPosition() > MAX_LEADER_POSITION) {
-      throw new InvalidFqlException(
-        queryContext != null ? queryContext : fieldName,
-        Map.of(fieldName, "MARC leader (LDR) positions beyond 22 are not stored; valid positions are 00-22")
       );
     }
     EntityTypeColumn marcPlaceholder = placeholder.get();
@@ -291,12 +284,15 @@ public class MarcSqlFactory {
   /**
    * SQL expression for a leader position or range. Resolves to the stored column when the range aligns with one
    * exactly (e.g. {@code marc.p_06}, {@code marc.p_00_04}); otherwise substrings the concatenation of all stored
-   * columns, so ranges crossing column boundaries (or within a grouped column) work too. Callers must ensure
-   * {@code endPosition <= 22}; positions past 22 are rejected in {@link #createSyntheticColumn}.
+   * columns, so ranges crossing column boundaries (or within a grouped column) work too. Positions past 22 aren't
+   * stored, so a range ending past 22 is the empty string.
    */
   private static String leaderPositionExpression(MarcFieldName marcField) {
     int start = marcField.position();
     int end = marcField.endPosition();
+    if (end > MAX_LEADER_POSITION) {
+      return "''";
+    }
     return LEADER_COLUMNS.stream()
       .filter(column -> column.start() == start && column.end() == end)
       .findFirst()

@@ -2144,9 +2144,11 @@ class FqlToSqlConverterServiceTest {
 
   @Test
   void shouldKeepRejectingTheBlankTokenOnRangesAndPointToBackslash() {
+    String query = fql("marc_008_p35_37", "$eq", "blank");
+
     InvalidFqlException exception = assertThrows(
       InvalidFqlException.class,
-      () -> fqlToSqlConverter.getSqlCondition(fql("marc_008_p35_37", "$eq", "blank"), entityType)
+      () -> fqlToSqlConverter.getSqlCondition(query, entityType)
     );
 
     assertTrue(

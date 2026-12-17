@@ -3001,6 +3001,8 @@
   "entityType.simple_voucher_line.fund_distribution.fund_allocated_to._qualified": "Fund distribution — Fund allocated to",
   "entityType.simple_voucher_line.fund_distribution.fund_allocated_to_ids": "Fund allocated to UUIDs",
   "entityType.simple_voucher_line.fund_distribution.fund_allocated_to_ids._qualified": "Fund distribution — Fund allocated to UUIDs",
+  "entityType.simple_voucher_line.fund_distribution.fund_code": "Fund code",
+  "entityType.simple_voucher_line.fund_distribution.fund_code._qualified": "Fund distribution — Fund code",
   "entityType.simple_voucher_line.fund_distribution.fund_created_by_user_id": "Fund created by user UUID",
   "entityType.simple_voucher_line.fund_distribution.fund_created_by_user_id._qualified": "Fund distribution — Fund created by user UUID",
   "entityType.simple_voucher_line.fund_distribution.fund_created_date": "Fund created date",

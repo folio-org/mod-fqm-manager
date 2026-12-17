@@ -42,6 +42,7 @@ class V25VoucherLineFundDistributionMigrationTest extends TestTemplate {
               {"fund.name": {"$eq": "General"}},
               {"fund_type.name": {"$in": ["a8f0c1e2-0000-4000-8000-000000000001"]}},
               {"ledger.code": {"$eq": "ONE"}},
+              {"fund.code": {"$eq": "GEN"}},
               {"fund.acquisition_unit": {"$eq": "b8f0c1e2-0000-4000-8000-000000000002"}},
               {"voucher_line.amount": {"$gt": 10}}
             ]}
@@ -58,6 +59,7 @@ class V25VoucherLineFundDistributionMigrationTest extends TestTemplate {
               {"voucher_line.fund_distribution[*]->fund_name": {"$eq": "General"}},
               {"voucher_line.fund_distribution[*]->fund_type": {"$in": ["a8f0c1e2-0000-4000-8000-000000000001"]}},
               {"voucher_line.fund_distribution[*]->ledger_code": {"$eq": "ONE"}},
+              {"voucher_line.fund_distribution[*]->fund_code": {"$eq": "GEN"}},
               {"voucher_line.fund_distribution[*]->fund_acquisition_units": {"$eq": "b8f0c1e2-0000-4000-8000-000000000002"}},
               {"voucher_line.amount": {"$gt": 10}}
             ]}

@@ -58,7 +58,7 @@ public class V25VoucherLineFundDistributionMigration extends AbstractSimpleMigra
   /** Old field -> new fund_distribution property name */
   private static final Map<String, String> PROPERTY_MAP = Map.ofEntries(
     Map.entry("fund.id", "fund_id"),
-    Map.entry("fund.code", "code"),
+    Map.entry("fund.code", "fund_code"), // not `code`: mod-invoice appends the expense class code to that one
     Map.entry("fund.name", "fund_name"),
     Map.entry("fund.description", "fund_description"),
     Map.entry("fund.external_account_no", "fund_external_account_no"),

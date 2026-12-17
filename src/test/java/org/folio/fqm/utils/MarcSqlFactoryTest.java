@@ -71,8 +71,6 @@ class MarcSqlFactoryTest {
     assertEquals("MARC 245 ind1", column.getLabelAlias());
     assertEquals("lower(marc.ind1)", column.getFilterValueGetter());
     assertEquals("lower(:value)", column.getValueFunction());
-    // Indicators are deduplicated (DISTINCT) so a multi-subfield field doesn't return repeated values, and the
-    // stored blank '#' is shown as a backslash.
     assertTrue(column.getValueGetter().contains("jsonb_agg(DISTINCT replace(marc.ind1, '#', '\\'))"));
     assertTrue(column.getValueGetter().contains("FILTER (WHERE marc.ind1 IS NOT NULL)"));
     assertFalse(column.getValueGetter().contains("subfield_no"));
@@ -554,7 +552,6 @@ class MarcSqlFactoryTest {
       MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_ldr_p06", "diku").orElseThrow();
 
     assertEquals("marc_ldr_p06", column.getName());
-    // The label comes from lib-fqm-query-processor, whose versions spell the Leader "ldr" or "LDR".
     assertEquals("MARC LDR/06", column.getLabelAlias().replace("ldr", "LDR"));
     assertInstanceOf(MarcType.class, column.getDataType());
     assertEquals("lower(:value)", column.getValueFunction());
@@ -600,7 +597,6 @@ class MarcSqlFactoryTest {
 
     assertTrue(valueGetter.contains("jsonb_agg(replace(substring(marc.p_00_04 || marc.p_05 ||"));
     assertTrue(valueGetter.contains("from 6 for 3), '#', '\\'))"));
-    // Matching still compares the data as stored ('#'), so the stored blank is not translated in the filter.
     assertFalse(leaderFilterValueGetter("marc_ldr_p05_07").contains("replace("));
   }
 
@@ -672,9 +668,7 @@ class MarcSqlFactoryTest {
     assertEquals("marc_008_p06", column.getName());
     assertInstanceOf(MarcType.class, column.getDataType());
     assertEquals("lower(:value)", column.getValueFunction());
-    // Compared against the data as stored: a blank is a real space, not '#'.
     assertEquals("lower(substring(marc.value from 7 for 1))", column.getFilterValueGetter());
-    // Results show a backslash for each stored space. Only occurrences that reach the position contribute.
     assertSqlEquals("""
       (
         SELECT COALESCE(jsonb_agg(replace(lower(substring(marc.value from 7 for 1)), ' ', '\\') ORDER BY marc.value), '[]'::jsonb)
@@ -692,7 +686,6 @@ class MarcSqlFactoryTest {
       MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_008_p35_37", "diku").orElseThrow();
 
     assertEquals("lower(substring(marc.value from 36 for 3))", column.getFilterValueGetter());
-    // The whole range has to exist (positions 35-37 need a length of at least 38), otherwise it counts as empty.
     assertSqlEquals("""
       (
         SELECT COALESCE(jsonb_agg(replace(lower(substring(marc.value from 36 for 3)), ' ', '\\') ORDER BY marc.value), '[]'::jsonb)
@@ -706,8 +699,6 @@ class MarcSqlFactoryTest {
 
   @Test
   void shouldNotFilterOutNullsOrCollapseValuesInControlFieldPositionColumn() {
-    // The length condition already excludes null values, and every occurrence keeps its own entry (no DISTINCT) so
-    // repeated 006/007 fields line up across position columns.
     for (String fieldName : List.of("marc_006_p00", "marc_007_p00_01", "marc_008_p06")) {
       String valueGetter =
         MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), fieldName, "diku").orElseThrow().getValueGetter();

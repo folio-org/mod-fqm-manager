@@ -1819,7 +1819,6 @@ class FqlToSqlConverterServiceTest {
 
     assertTrue(rendered.contains("lower(substring(marc.value from 36 for 3)) = lower('eng')"));
     assertTrue(rendered.contains("lower(substring(marc.value from 36 for 3)) = lower('fre')"));
-    // The whole range has to exist, so a 36-character 008 never matches.
     assertTrue(rendered.contains("length(marc.value) >= 38"));
   }
 
@@ -2059,8 +2058,6 @@ class FqlToSqlConverterServiceTest {
     );
   }
 
-  // ---- \ for blanks (MODFQMMGR-1234) ----------------------------------------------------------------------------
-
   private static final String USE_BACKSLASH_MESSAGE = "Use \\ for a blank";
 
   // JSON-escapes the raw value, so a single backslash is passed as "\\" in the query.
@@ -2108,7 +2105,6 @@ class FqlToSqlConverterServiceTest {
 
   @Test
   void shouldRejectBlanksWithoutBackslashBeforeAnythingElse() {
-    // Rejected even though "blank" on its own would have been fine, and regardless of case or position in the value.
     assertRejectedWithBackslashHint(fqlJson("marc_008_p06", "$eq", " blank"));
     assertRejectedWithBackslashHint(fqlJson("marc_008", "$contains", "a#b\\c"));
   }
@@ -2175,7 +2171,6 @@ class FqlToSqlConverterServiceTest {
 
   @Test
   void shouldMapBackslashThroughTheBoundParameterPathForPositionsToo() {
-    // A contains search over a wide range can exceed the inline limit, so its value is bound rather than inlined.
     String longValue = "\\".repeat(2) + "a".repeat(35);
     Condition condition = fqlToSqlConverter.getSqlCondition(fqlJson("marc_008_p00_39", "$contains", longValue), entityType);
 

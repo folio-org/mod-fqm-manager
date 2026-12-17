@@ -552,7 +552,7 @@ class MarcSqlFactoryTest {
       MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_ldr_p06", "diku").orElseThrow();
 
     assertEquals("marc_ldr_p06", column.getName());
-    assertEquals("MARC LDR/06", column.getLabelAlias().replace("ldr", "LDR"));
+    assertEquals("MARC LDR/06", column.getLabelAlias());
     assertInstanceOf(MarcType.class, column.getDataType());
     assertEquals("lower(:value)", column.getValueFunction());
     assertEquals("marc.p_06", column.getFilterValueGetter());
@@ -653,7 +653,7 @@ class MarcSqlFactoryTest {
       compositeEntityTypeWithMarcSupport(), "marc_authority.marc_ldr_p06", "diku").orElseThrow();
 
     assertEquals("marc_authority.marc_ldr_p06", column.getName());
-    assertEquals("MARC LDR/06", column.getLabelAlias().replace("ldr", "LDR"));
+    assertEquals("MARC LDR/06", column.getLabelAlias());
     assertTrue(column.getValueGetter().contains("diku_mod_fqm_manager.src_srs_marc_indexers_leader marc"));
     assertTrue(column.getValueGetter().contains("marc.marc_id = " + MARC_AUTHORITY_ID_GETTER));
   }

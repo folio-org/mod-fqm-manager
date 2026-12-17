@@ -69,10 +69,6 @@
   ],
   defaultSort: [
     {
-      columnName: '"voucher_line.voucher_lines".jsonb ->> \'externalAccountNumber\'',
-      direction: 'ASC',
-    },
-    {
       columnName: '"voucher_line.voucher_lines".id',
       direction: 'ASC',
     },

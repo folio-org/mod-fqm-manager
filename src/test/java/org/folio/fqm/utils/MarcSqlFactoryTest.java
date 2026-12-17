@@ -71,8 +71,8 @@ class MarcSqlFactoryTest {
     assertEquals("MARC 245 ind1", column.getLabelAlias());
     assertEquals("lower(marc.ind1)", column.getFilterValueGetter());
     assertEquals("lower(:value)", column.getValueFunction());
-    // Indicators are deduplicated (DISTINCT) so a multi-subfield field doesn't return repeated values.
-    assertTrue(column.getValueGetter().contains("jsonb_agg(DISTINCT marc.ind1)"));
+    assertTrue(column.getValueGetter().contains("jsonb_agg(DISTINCT replace(marc.ind1, '#', '\\'))"));
+    assertTrue(column.getValueGetter().contains("FILTER (WHERE marc.ind1 IS NOT NULL)"));
     assertFalse(column.getValueGetter().contains("subfield_no"));
   }
 
@@ -443,7 +443,7 @@ class MarcSqlFactoryTest {
 
     assertEquals("MARC 245 ind1=1 ind2", column.getLabelAlias());
     assertEquals("lower(marc.ind2)", column.getFilterValueGetter());
-    assertTrue(column.getValueGetter().contains("jsonb_agg(DISTINCT marc.ind2)"));
+    assertTrue(column.getValueGetter().contains("jsonb_agg(DISTINCT replace(marc.ind2, '#', '\\'))"));
     assertTrue(column.getValueGetter().contains("lower(marc.ind1) = '1'"));
     assertFalse(column.getValueGetter().contains("subfield_no"));
   }
@@ -552,13 +552,13 @@ class MarcSqlFactoryTest {
       MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_ldr_p06", "diku").orElseThrow();
 
     assertEquals("marc_ldr_p06", column.getName());
-    assertEquals("MARC ldr/06", column.getLabelAlias());
+    assertEquals("MARC LDR/06", column.getLabelAlias());
     assertInstanceOf(MarcType.class, column.getDataType());
     assertEquals("lower(:value)", column.getValueFunction());
     assertEquals("marc.p_06", column.getFilterValueGetter());
     assertSqlEquals("""
       (
-        SELECT COALESCE(jsonb_agg(marc.p_06) FILTER (WHERE marc.p_06 <> ''), '[]'::jsonb)
+        SELECT COALESCE(jsonb_agg(replace(marc.p_06, '#', '\\')) FILTER (WHERE marc.p_06 <> ''), '[]'::jsonb)
         FROM diku_mod_fqm_manager.src_srs_marc_indexers_leader marc
         WHERE marc.marc_id = "record_lb".id
       )
@@ -590,12 +590,27 @@ class MarcSqlFactoryTest {
   }
 
   @Test
-  void shouldRejectLeaderPositionsAtOrBeyond23() {
-    EntityType entityType = entityTypeWithMarcSupport();
-    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p24", "marc_ldr_p22_23", "marc_ldr_p23_25")) {
-      assertThrows(InvalidFqlException.class,
-        () -> MarcSqlFactory.createSyntheticColumn(entityType, fieldName, "diku"),
-        "Expected rejection for " + fieldName);
+  void shouldShowBlanksAsBackslashesInLeaderRangeColumns() {
+    String valueGetter = MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_ldr_p05_07", "diku")
+      .orElseThrow()
+      .getValueGetter();
+
+    assertTrue(valueGetter.contains("jsonb_agg(replace(substring(marc.p_00_04 || marc.p_05 ||"));
+    assertTrue(valueGetter.contains("from 6 for 3), '#', '\\'))"));
+    assertFalse(leaderFilterValueGetter("marc_ldr_p05_07").contains("replace("));
+  }
+
+  @Test
+  void shouldTreatLeaderPositionsEndingPast22AsEmpty() {
+    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p99", "marc_ldr_p22_23", "marc_ldr_p20_25")) {
+      EntityType entityType = MarcSqlFactory.addSyntheticColumns(entityTypeWithMarcSupport(), List.of(fieldName), "diku");
+      MarcQueryContext context = MarcSqlFactory.createQueryContext(entityType, fieldName).orElseThrow();
+      String valueGetter = MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), fieldName, "diku")
+        .orElseThrow()
+        .getValueGetter();
+
+      assertEquals("marc.marc_id = " + MARC_RECORD_ID_GETTER + " and '' <> ''", context.whereClause(), fieldName);
+      assertTrue(valueGetter.contains("FILTER (WHERE '' <> ''), '[]'::jsonb)"), fieldName);
     }
   }
 
@@ -638,7 +653,7 @@ class MarcSqlFactoryTest {
       compositeEntityTypeWithMarcSupport(), "marc_authority.marc_ldr_p06", "diku").orElseThrow();
 
     assertEquals("marc_authority.marc_ldr_p06", column.getName());
-    assertEquals("MARC ldr/06", column.getLabelAlias());
+    assertEquals("MARC LDR/06", column.getLabelAlias());
     assertTrue(column.getValueGetter().contains("diku_mod_fqm_manager.src_srs_marc_indexers_leader marc"));
     assertTrue(column.getValueGetter().contains("marc.marc_id = " + MARC_AUTHORITY_ID_GETTER));
   }
@@ -653,14 +668,14 @@ class MarcSqlFactoryTest {
     assertEquals("marc_008_p06", column.getName());
     assertInstanceOf(MarcType.class, column.getDataType());
     assertEquals("lower(:value)", column.getValueFunction());
-    assertEquals("replace(lower(substring(marc.value from 7 for 1)), ' ', '#')", column.getFilterValueGetter());
+    assertEquals("lower(substring(marc.value from 7 for 1))", column.getFilterValueGetter());
     assertSqlEquals("""
       (
-        SELECT COALESCE(jsonb_agg(DISTINCT replace(lower(substring(marc.value from 7 for 1)), ' ', '#'))
-          FILTER (WHERE replace(lower(substring(marc.value from 7 for 1)), ' ', '#') IS NOT NULL), '[]'::jsonb)
+        SELECT COALESCE(jsonb_agg(replace(lower(substring(marc.value from 7 for 1)), ' ', '\\') ORDER BY marc.value), '[]'::jsonb)
         FROM diku_mod_fqm_manager.src_srs_marc_indexers marc
         WHERE marc.marc_id = "record_lb".id
           AND marc.field_no = '008'
+          AND length(marc.value) >= 7
       )
       """, column.getValueGetter());
   }
@@ -670,16 +685,28 @@ class MarcSqlFactoryTest {
     EntityTypeColumn column =
       MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_008_p35_37", "diku").orElseThrow();
 
-    assertEquals("replace(lower(substring(marc.value from 36 for 3)), ' ', '#')", column.getFilterValueGetter());
+    assertEquals("lower(substring(marc.value from 36 for 3))", column.getFilterValueGetter());
     assertSqlEquals("""
       (
-        SELECT COALESCE(jsonb_agg(DISTINCT replace(lower(substring(marc.value from 36 for 3)), ' ', '#'))
-          FILTER (WHERE replace(lower(substring(marc.value from 36 for 3)), ' ', '#') IS NOT NULL), '[]'::jsonb)
+        SELECT COALESCE(jsonb_agg(replace(lower(substring(marc.value from 36 for 3)), ' ', '\\') ORDER BY marc.value), '[]'::jsonb)
         FROM diku_mod_fqm_manager.src_srs_marc_indexers marc
         WHERE marc.marc_id = "record_lb".id
           AND marc.field_no = '008'
+          AND length(marc.value) >= 38
       )
       """, column.getValueGetter());
+  }
+
+  @Test
+  void shouldNotFilterOutNullsOrCollapseValuesInControlFieldPositionColumn() {
+    for (String fieldName : List.of("marc_006_p00", "marc_007_p00_01", "marc_008_p06")) {
+      String valueGetter =
+        MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), fieldName, "diku").orElseThrow().getValueGetter();
+
+      assertFalse(valueGetter.contains("DISTINCT"), fieldName + " must not use DISTINCT");
+      assertFalse(valueGetter.contains("IS NOT NULL"), fieldName + " must not filter on IS NOT NULL");
+      assertTrue(valueGetter.contains("ORDER BY marc.value"), fieldName + " must be ordered by the whole field value");
+    }
   }
 
   @Test
@@ -688,26 +715,24 @@ class MarcSqlFactoryTest {
 
     EntityTypeColumn col006 = MarcSqlFactory.createSyntheticColumn(entityType, "marc_006_p00", "diku").orElseThrow();
     assertTrue(col006.getValueGetter().contains("marc.field_no = '006'"));
-    assertEquals("replace(lower(substring(marc.value from 1 for 1)), ' ', '#')", col006.getFilterValueGetter());
-    // 006 is repeatable: all values must be preserved, including duplicates from separate field instances.
-    assertFalse(col006.getValueGetter().contains("DISTINCT"), "006 aggregation must not use DISTINCT");
+    assertTrue(col006.getValueGetter().contains("length(marc.value) >= 1"));
+    assertEquals("lower(substring(marc.value from 1 for 1))", col006.getFilterValueGetter());
 
     EntityTypeColumn col007 = MarcSqlFactory.createSyntheticColumn(entityType, "marc_007_p00_01", "diku").orElseThrow();
     assertTrue(col007.getValueGetter().contains("marc.field_no = '007'"));
-    assertEquals("replace(lower(substring(marc.value from 1 for 2)), ' ', '#')", col007.getFilterValueGetter());
-    // 007 is repeatable: same reasoning as 006.
-    assertFalse(col007.getValueGetter().contains("DISTINCT"), "007 aggregation must not use DISTINCT");
+    assertTrue(col007.getValueGetter().contains("length(marc.value) >= 2"));
+    assertEquals("lower(substring(marc.value from 1 for 2))", col007.getFilterValueGetter());
   }
 
   @Test
   void shouldAcceptControlFieldPositionsBeyondFieldLength() {
-    // No per-tag position maximum: marc_008_p45 must be accepted even though 008 is 40 chars.
-    // The substring returns '' for all records, which produces [] (no matching rows) or [""] (field present
-    // but shorter than queried position) — both correct.
+    // No per-tag position maximum: marc_008_p45 must be accepted even though 008 is 40 chars. A record whose 008
+    // stops before position 45 has no value there: [] in results and "is empty" in queries.
     EntityTypeColumn column =
       MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_008_p45", "diku").orElseThrow();
 
-    assertEquals("replace(lower(substring(marc.value from 46 for 1)), ' ', '#')", column.getFilterValueGetter());
+    assertEquals("lower(substring(marc.value from 46 for 1))", column.getFilterValueGetter());
+    assertTrue(column.getValueGetter().contains("length(marc.value) >= 46"));
   }
 
   @Test
@@ -717,22 +742,70 @@ class MarcSqlFactoryTest {
     MarcQueryContext context = MarcSqlFactory.createQueryContext(entityType, "marc_008_p06").orElseThrow();
 
     assertEquals("diku_mod_fqm_manager.src_srs_marc_indexers", context.tableName());
-    assertEquals("replace(lower(substring(marc.value from 7 for 1)), ' ', '#')", context.filterValueGetter());
-    // Field_no constrains to the correct control field; no indicator or subfield predicates.
-    assertEquals("marc.marc_id = " + MARC_RECORD_ID_GETTER + " and marc.field_no = '008'", context.whereClause());
+    assertEquals("lower(substring(marc.value from 7 for 1))", context.filterValueGetter());
+    // Field_no constrains to the correct control field and the length condition requires the position to exist;
+    // no indicator or subfield predicates.
+    assertEquals(
+      "marc.marc_id = " + MARC_RECORD_ID_GETTER + " and marc.field_no = '008' and length(marc.value) >= 7",
+      context.whereClause()
+    );
     assertEquals(
       "exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers marc where marc.marc_id = "
-        + MARC_RECORD_ID_GETTER + " and marc.field_no = '008' and "
-        + "replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = {0})",
+        + MARC_RECORD_ID_GETTER + " and marc.field_no = '008' and length(marc.value) >= 7 and "
+        + "lower(substring(marc.value from 7 for 1)) = {0})",
       context.existsClause("=", true)
     );
     assertEquals(
       "exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers marc where marc.marc_id = "
-        + MARC_RECORD_ID_GETTER + " and marc.field_no = '008' and "
-        + "replace(lower(substring(marc.value from 7 for 1)), ' ', '#') is not null and "
-        + "replace(lower(substring(marc.value from 7 for 1)), ' ', '#') <> '')",
+        + MARC_RECORD_ID_GETTER + " and marc.field_no = '008' and length(marc.value) >= 7 and "
+        + "lower(substring(marc.value from 7 for 1)) is not null and "
+        + "lower(substring(marc.value from 7 for 1)) <> '')",
       context.presenceClause()
     );
+  }
+
+  @Test
+  void shouldRequireTheWholeRangeToExistInControlFieldQueryContext() {
+    EntityType entityType = MarcSqlFactory.addSyntheticColumns(entityTypeWithMarcSupport(), List.of("marc_008_p35_37"), "diku");
+
+    MarcQueryContext context = MarcSqlFactory.createQueryContext(entityType, "marc_008_p35_37").orElseThrow();
+
+    // A 36-character 008 stops one byte short of position 37, so it has no value for the range at all.
+    assertEquals(
+      "marc.marc_id = " + MARC_RECORD_ID_GETTER + " and marc.field_no = '008' and length(marc.value) >= 38",
+      context.whereClause()
+    );
+  }
+
+  // ---- Whole 006/007/008 values ------------------------------------------------------------------------------
+
+  @Test
+  void shouldShowBlanksAsBackslashesInWholeControlFieldColumns() {
+    for (String tag : List.of("006", "007", "008")) {
+      EntityTypeColumn column =
+        MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), "marc_" + tag, "diku").orElseThrow();
+
+      assertEquals("lower(marc.value)", column.getFilterValueGetter());
+      assertSqlEquals("""
+        (
+          SELECT COALESCE(jsonb_agg(replace(marc.value, ' ', '\\')) FILTER (WHERE marc.value IS NOT NULL), '[]'::jsonb)
+          FROM diku_mod_fqm_manager.src_srs_marc_indexers marc
+          WHERE marc.marc_id = "record_lb".id
+            AND marc.field_no = '%s'
+        )
+        """.formatted(tag), column.getValueGetter());
+    }
+  }
+
+  @Test
+  void shouldLeaveOtherWholeAndDataFieldColumnsUntouched() {
+    // A space is a space and a backslash is a backslash outside the leader, 006/007/008 and indicators.
+    for (String fieldName : List.of("marc_001", "marc_005", "marc_245", "marc_245_a", "marc_245_ind1_1_a")) {
+      String valueGetter =
+        MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), fieldName, "diku").orElseThrow().getValueGetter();
+
+      assertFalse(valueGetter.contains("replace("), fieldName + " must not translate blanks");
+    }
   }
 
   @Test

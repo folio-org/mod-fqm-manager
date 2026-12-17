@@ -122,7 +122,8 @@ class FqlToSqlConverterServiceTest {
     entityType = MarcSqlFactory.addSyntheticColumns(entityType,
       List.of("marc_245_a", "marc_245", "marc_245_ind1", "marc_245_ind1_7_a", "marc_245_ind1_blank_a",
         "marc_245_ind1_1_ind2_2_a", "marc_245_ind1_1_ind2", "marc_245_ind2_1_ind1", "marc_ldr_p06", "marc_ldr_p00_04",
-        "marc_ldr_p05_07", "marc_008_p06", "marc_008_p35_37"), "diku");
+        "marc_ldr_p05_07", "marc_008_p06", "marc_008_p35_37", "marc_008_p11_14", "marc_006_p00", "marc_ldr_p17",
+        "marc_008", "marc_006", "marc_007", "marc_001", "marc_245_ind2", "marc_008_p00_39"), "diku");
   }
 
   static Condition trueCondition = trueCondition();
@@ -1719,12 +1720,15 @@ class FqlToSqlConverterServiceTest {
   }
 
   @Test
-  void shouldRejectLeaderPositionAtOrBeyond23() {
-    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p24", "marc_ldr_p22_23")) {
-        var fieldNames = List.of(fieldName);
-        assertThrows(InvalidFqlException.class,
-        () -> MarcSqlFactory.addSyntheticColumns(entityType, fieldNames, "diku"),
-        "Expected rejection for " + fieldName);
+  void shouldMatchNothingOnLeaderPositionsEndingPast22() {
+    entityType = MarcSqlFactory.addSyntheticColumns(entityType, List.of("marc_ldr_p23", "marc_ldr_p20_25"), "diku");
+
+    for (String query : List.of(
+      fql("marc_ldr_p23", "$eq", "a"),
+      fql("marc_ldr_p23", "$ne", "a"),
+      fql("marc_ldr_p20_25", "$starts_with", "4")
+    )) {
+      assertTrue(renderMarcCondition(query).contains("'' <> ''"), query);
     }
   }
 
@@ -1776,9 +1780,13 @@ class FqlToSqlConverterServiceTest {
   }
 
   @Test
-  void shouldAllowRawBlankMarkerForMarcLeaderRange() {
-    assertTrue(renderMarcCondition("""
-      {"marc_ldr_p05_07": {"$eq": "###"}}""").contains("from 6 for 3) = lower('###')"));
+  void shouldMapBackslashBlanksToStoredHashForMarcLeaderPositions() {
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_ldr_p17", "$eq", "\\"))
+      .contains("marc.p_17 = lower('#')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_ldr_p05_07", "$eq", "\\\\\\"))
+      .contains("from 6 for 3) = lower('###')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_ldr_p05_07", "$eq", "n\\m"))
+      .contains("from 6 for 3) = lower('n#m')"));
   }
 
   @Test
@@ -1797,7 +1805,9 @@ class FqlToSqlConverterServiceTest {
 
     assertTrue(rendered.contains("diku_mod_fqm_manager.src_srs_marc_indexers"));
     assertTrue(rendered.contains("marc.field_no = '008'"));
-    assertTrue(rendered.contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('a')"));
+    assertTrue(rendered.contains("lower(substring(marc.value from 7 for 1)) = lower('a')"));
+    assertTrue(rendered.contains("length(marc.value) >= 7"));
+    assertFalse(rendered.contains("replace("));
     assertFalse(rendered.contains("marc_ldr"));
     assertFalse(rendered.contains("ind1"));
   }
@@ -1807,18 +1817,40 @@ class FqlToSqlConverterServiceTest {
     String rendered = renderMarcCondition("""
       {"marc_008_p35_37": {"$in": ["eng", "fre"]}}""");
 
-    assertTrue(rendered.contains("replace(lower(substring(marc.value from 36 for 3)), ' ', '#') = lower('eng')"));
-    assertTrue(rendered.contains("replace(lower(substring(marc.value from 36 for 3)), ' ', '#') = lower('fre')"));
+    assertTrue(rendered.contains("lower(substring(marc.value from 36 for 3)) = lower('eng')"));
+    assertTrue(rendered.contains("lower(substring(marc.value from 36 for 3)) = lower('fre')"));
+    assertTrue(rendered.contains("length(marc.value) >= 38"));
   }
 
   @Test
-  void shouldMapBlankTokenForMarcControlFieldPosition() {
-    assertTrue(renderMarcCondition("""
+  void shouldMapBlankTokenToStoredSpaceForMarcControlFieldPosition() {
+    assertTrue(renderMarcConditionVerbatim("""
       {"marc_008_p06": {"$eq": "blank"}}""")
-      .contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('#')"));
-    assertTrue(renderMarcCondition("""
+      .contains("lower(substring(marc.value from 7 for 1)) = lower(' ')"));
+    assertTrue(renderMarcConditionVerbatim("""
       {"marc_008_p06": {"$ne": "BLANK"}}""")
-      .contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') = lower('#')"));
+      .contains("lower(substring(marc.value from 7 for 1)) = lower(' ')"));
+  }
+
+  @Test
+  void shouldMapBackslashBlanksToStoredSpacesForMarcControlFieldPositions() {
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_008_p06", "$eq", "\\"))
+      .contains("lower(substring(marc.value from 7 for 1)) = lower(' ')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_008_p11_14", "$eq", "\\\\\\\\"))
+      .contains("lower(substring(marc.value from 12 for 4)) = lower('    ')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_008_p35_37", "$eq", "e\\g"))
+      .contains("lower(substring(marc.value from 36 for 3)) = lower('e g')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_006_p00", "$ne", "\\"))
+      .contains("lower(substring(marc.value from 1 for 1)) = lower(' ')"));
+  }
+
+  @Test
+  void shouldMapBackslashBlanksInEveryValueOfAnInList() {
+    String rendered = renderMarcConditionVerbatim("""
+      {"marc_008_p35_37": {"$in": ["\\\\x", "e\\\\"]}}""");
+
+    assertTrue(rendered.contains("lower(substring(marc.value from 36 for 3)) = lower(' x')"));
+    assertTrue(rendered.contains("lower(substring(marc.value from 36 for 3)) = lower('e ')"));
   }
 
   @Test
@@ -1834,9 +1866,9 @@ class FqlToSqlConverterServiceTest {
   @Test
   void shouldAllowPatternOperatorsOnMarcControlFieldRange() {
     assertTrue(renderMarcCondition("""
-      {"marc_008_p35_37": {"$starts_with": "en"}}""").contains("starts_with(replace("));
+      {"marc_008_p35_37": {"$starts_with": "en"}}""").contains("starts_with(lower(substring("));
     assertTrue(renderMarcCondition("""
-      {"marc_008_p35_37": {"$contains": "ng"}}""").contains("strpos(replace("));
+      {"marc_008_p35_37": {"$contains": "ng"}}""").contains("strpos(lower(substring("));
   }
 
   @Test
@@ -1856,7 +1888,9 @@ class FqlToSqlConverterServiceTest {
 
     assertTrue(rendered.contains("not (exists (select 1 from diku_mod_fqm_manager.src_srs_marc_indexers marc"));
     assertTrue(rendered.contains("marc.field_no = '008'"));
-    assertTrue(rendered.contains("replace(lower(substring(marc.value from 7 for 1)), ' ', '#') <> ''"));
+    assertTrue(rendered.contains("lower(substring(marc.value from 7 for 1)) <> ''"));
+    // An 008 too short to reach the position is empty there.
+    assertTrue(rendered.contains("length(marc.value) >= 7"));
   }
 
   @Test
@@ -2022,6 +2056,132 @@ class FqlToSqlConverterServiceTest {
       FieldNotFoundException.class,
       () -> fqlToSqlConverter.getSqlCondition("{\"marc_245_a\": {\"$eq\": \"x\"}}", entityTypeWithoutPlaceholder)
     );
+  }
+
+  private static final String USE_BACKSLASH_MESSAGE = "Use \\ for a blank";
+
+  // JSON-escapes the raw value, so a single backslash is passed as "\\" in the query.
+  private static String fqlJson(String field, String op, String rawValue) {
+    return fql(field, op, rawValue.replace("\\", "\\\\"));
+  }
+
+  private static String fqlJsonIn(String field, String op, String... rawValues) {
+    return fqlIn(field, op, Arrays.stream(rawValues).map(value -> value.replace("\\", "\\\\")).toArray(String[]::new));
+  }
+
+  private void assertRejectedWithBackslashHint(String fql) {
+    InvalidFqlException exception =
+      assertThrows(InvalidFqlException.class, () -> fqlToSqlConverter.getSqlCondition(fql, entityType), fql);
+
+    assertTrue(
+      exception.getError().getParameters().stream().anyMatch(parameter -> USE_BACKSLASH_MESSAGE.equals(parameter.getValue())),
+      () -> fql + " should explain to use \\ for a blank, but got " + exception.getError().getParameters()
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {
+    "{\"marc_ldr_p06\": {\"$eq\": \"#\"}}",
+    "{\"marc_ldr_p06\": {\"$ne\": \" \"}}",
+    "{\"marc_ldr_p05_07\": {\"$eq\": \"n#m\"}}",
+    "{\"marc_ldr_p05_07\": {\"$contains\": \"n m\"}}",
+    "{\"marc_008_p06\": {\"$eq\": \"#\"}}",
+    "{\"marc_008_p06\": {\"$in\": [\"a\", \" \"]}}",
+    "{\"marc_008_p11_14\": {\"$nin\": [\"####\"]}}",
+    "{\"marc_008_p35_37\": {\"$starts_with\": \"e g\"}}",
+    "{\"marc_006_p00\": {\"$eq\": \"#\"}}",
+    "{\"marc_008\": {\"$contains\": \"1985 nyu\"}}",
+    "{\"marc_008\": {\"$eq\": \"1985####nyu\"}}",
+    "{\"marc_006\": {\"$starts_with\": \"a#\"}}",
+    "{\"marc_007\": {\"$ne\": \" \"}}",
+    "{\"marc_245_ind1\": {\"$eq\": \"#\"}}",
+    "{\"marc_245_ind1\": {\"$eq\": \" \"}}",
+    "{\"marc_245_ind2\": {\"$in\": [\"1\", \"#\"]}}",
+    "{\"marc_245_ind1\": {\"$nin\": [\" \"]}}",
+  })
+  void shouldRejectHashAndSpacesAsBlanks(String fql) {
+    assertRejectedWithBackslashHint(fql);
+  }
+
+  @Test
+  void shouldRejectBlanksWithoutBackslashBeforeAnythingElse() {
+    assertRejectedWithBackslashHint(fqlJson("marc_008_p06", "$eq", " blank"));
+    assertRejectedWithBackslashHint(fqlJson("marc_008", "$contains", "a#b\\c"));
+  }
+
+  @Test
+  void shouldMapBackslashToStoredSpaceForWholeControlFieldValues() {
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_008", "$contains", "1985\\\\\\\\nyu"))
+      .contains("strpos(lower(marc.value), lower('1985    nyu')) > 0"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_006", "$eq", "a\\"))
+      .contains("lower(marc.value) = lower('a ')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_007", "$starts_with", "\\a"))
+      .contains("starts_with(lower(marc.value), lower(' a'))"));
+    assertTrue(renderMarcConditionVerbatim(fqlJsonIn("marc_008", "$in", "\\", "a"))
+      .contains("lower(marc.value) = lower(' ')"));
+  }
+
+  @Test
+  void shouldMapBackslashAndBlankTokenToStoredHashForIndicators() {
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_245_ind1", "$eq", "\\")).contains("lower(marc.ind1) = lower('#')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_245_ind2", "$ne", "\\")).contains("lower(marc.ind2) = lower('#')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJsonIn("marc_245_ind1", "$in", "\\", "1"))
+      .contains("lower(marc.ind1) = lower('#')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_245_ind1", "$eq", "blank")).contains("lower(marc.ind1) = lower('#')"));
+  }
+
+  @Test
+  void shouldLeaveBlanksAloneOutsideLeaderControlFieldsAndIndicators() {
+    // Whole 001-005, data fields and subfields: a space is a space and a backslash and # are literal characters.
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_001", "$contains", "a b#\\c"))
+      .contains("strpos(lower(marc.value), lower('a b#\\c')) > 0"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_245_a", "$eq", "the art # of\\war"))
+      .contains("lower(marc.value) = lower('the art # of\\war')"));
+    assertTrue(renderMarcConditionVerbatim(fqlJson("marc_245", "$starts_with", "a b"))
+      .contains("starts_with(lower(marc.value), lower('a b'))"));
+  }
+
+  @Test
+  void shouldKeepRejectingTheBlankTokenOnRangesAndPointToBackslash() {
+    String query = fql("marc_008_p35_37", "$eq", "blank");
+
+    InvalidFqlException exception = assertThrows(
+      InvalidFqlException.class,
+      () -> fqlToSqlConverter.getSqlCondition(query, entityType)
+    );
+
+    assertTrue(
+      exception.getError().getParameters().stream()
+        .anyMatch(parameter -> parameter.getValue().contains("\\") && !parameter.getValue().contains("'#'")),
+      () -> "The range error should point to \\ rather than #: " + exception.getError().getParameters()
+    );
+  }
+
+  @Test
+  void shouldMapBackslashThroughTheBoundParameterPathToo() {
+    // Values over the inline limit are bound rather than inlined; the mapped value must be what gets bound.
+    String longValue = "1985\\\\\\\\nyu" + "x".repeat(40);
+    Condition condition = fqlToSqlConverter.getSqlCondition(fqlJson("marc_008", "$contains", longValue), entityType);
+
+    List<Object> bound = DSL.using(org.jooq.SQLDialect.POSTGRES).extractBindValues(condition);
+
+    assertEquals(List.of("1985    nyu" + "x".repeat(40)), bound.stream().map(Object::toString).toList());
+    assertFalse(DSL.using(org.jooq.SQLDialect.POSTGRES).render(condition).contains("1985"));
+  }
+
+  @Test
+  void shouldMapBackslashThroughTheBoundParameterPathForPositionsToo() {
+    String longValue = "\\".repeat(2) + "a".repeat(35);
+    Condition condition = fqlToSqlConverter.getSqlCondition(fqlJson("marc_008_p00_39", "$contains", longValue), entityType);
+
+    List<Object> bound = DSL.using(org.jooq.SQLDialect.POSTGRES).extractBindValues(condition);
+
+    assertEquals(List.of("  " + "a".repeat(35)), bound.stream().map(Object::toString).toList());
+  }
+
+  // The rendering above, but without collapsing whitespace, so inline literals made of blanks stay exact.
+  private String renderMarcConditionVerbatim(String fqlQuery) {
+    return fqlToSqlConverter.getSqlCondition(fqlQuery, entityType).toString();
   }
 
   private String renderMarcCondition(String fqlQuery) {

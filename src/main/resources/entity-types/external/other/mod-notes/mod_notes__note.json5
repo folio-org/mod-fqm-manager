@@ -101,19 +101,6 @@
       essential: true,
     },
     {
-      name: 'indexed_content',
-      dataType: {
-        dataType: 'stringType',
-      },
-      queryable: true,
-      visibleByDefault: false,
-      valueGetter: ':src__other__notes__note.indexed_content',
-      sourceAlias: 'src__other__notes__note',
-      queryOnly: false,
-      hidden: false,
-      essential: true,
-    },
-    {
       name: 'pop_up_on_check_out',
       dataType: {
         dataType: 'booleanType',

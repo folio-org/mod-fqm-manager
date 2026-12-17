@@ -133,7 +133,6 @@
   "entityType.mod_notes__note.title": "Title",
   "entityType.mod_notes__note.domain": "Domain",
   "entityType.mod_notes__note.content": "Content",
-  "entityType.mod_notes__note.indexed_content": "Indexed content",
   "entityType.mod_notes__note.pop_up_on_check_out": "Show pop-up on checkout",
   "entityType.mod_notes__note.pop_up_on_user": "Show pop-up on user",
   "entityType.mod_notes__note.created_date": "Created at",

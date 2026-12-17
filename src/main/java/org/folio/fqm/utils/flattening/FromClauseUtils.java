@@ -40,7 +40,7 @@ public class FromClauseUtils {
   // (?<!:) prevents matching the second colon in PostgreSQL casts (::text).
   // The capture group requires alias.field shape, so bare tokens like :b inside 'a:b' are ignored.
   private static final Pattern JOIN_CONDITION_FIELD_REFERENCE = Pattern.compile(
-    "(?<!:):([A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z0-9_]+)"
+    "(?<!:):([A-Za-z_]\\w*\\.\\w+)"
   );
 
   /**

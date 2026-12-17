@@ -314,7 +314,7 @@
               valueFunction: '(:value)::float',
             },
             {
-              // the distribution's own `code` gets the expense class code appended by mod-invoice, so expose the fund's
+              // on voucher lines, mod-invoice appends the expense class code to the distribution's `code`, so expose the fund's own
               name: 'fund_code',
               property: 'fund_code',
               dataType: { dataType: 'stringType' },

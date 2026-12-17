@@ -26,14 +26,12 @@ import org.folio.fqm.migration.warnings.RemovedFieldWarning;
  *   {@code voucher_line.fund_distribution[*]->...} property.</li>
  *   <li>Field selections (which can only reference top-level columns) are moved to
  *   {@code voucher_line.fund_distribution}.</li>
- *   <li>{@code fund.locations} changed structure (now names only), so it is migrated with a warning.</li>
+ *   <li>{@code fund.locations} changed structure (now names only), so field selections of it migrate with a
+ *   warning, and conditions on it (it was never queryable) are removed with a warning.</li>
  *   <li>Every other field has an equivalent sub-table property. The version and created/updated date properties
  *   are display-only in the sub-table (FQL cannot compare dates or numbers inside nested arrays), so FQL
  *   conditions on them are dropped with a {@link QueryBreakingWarning}; field selections migrate normally.</li>
  * </ul>
- *
- * <p>Note: V24 also declares a maximum applicable version of 24 (CURRENT_VERSION was not bumped with it), so it
- * is re-run for version 24 queries before this one. That is harmless, as V24's changes are idempotent here.
  *
  * @see https://folio-org.atlassian.net/browse/MODFQMMGR-1221
  */

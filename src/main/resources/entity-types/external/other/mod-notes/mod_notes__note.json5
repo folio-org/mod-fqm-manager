@@ -46,6 +46,7 @@
       valueFunction: '(:value)::uuid',
       sourceAlias: 'src__other__notes__note',
       filterValueGetter: ':src__other__notes__note.type_id',
+      queryOnly: true,
       hidden: false,
       essential: true,
       valueSourceApi: {

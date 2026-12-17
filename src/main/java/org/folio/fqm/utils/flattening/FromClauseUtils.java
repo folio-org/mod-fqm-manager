@@ -37,7 +37,11 @@ public class FromClauseUtils {
 
   // Matches `:alias.field`-style references inside additionalJoinCondition so they can be resolved
   // against flattened entity columns and replaced with the final SQL filter field expression.
-  private static final Pattern JOIN_CONDITION_FIELD_REFERENCE = Pattern.compile(":([A-Za-z0-9_.-]+)");
+  // (?<!:) prevents matching the second colon in PostgreSQL casts (::text).
+  // The capture group requires alias.field shape, so bare tokens like :b inside 'a:b' are ignored.
+  private static final Pattern JOIN_CONDITION_FIELD_REFERENCE = Pattern.compile(
+    "(?<!:):([A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z0-9_]+)"
+  );
 
   /**
    * Build the FROM/JOIN clause for a given flattened entity type.

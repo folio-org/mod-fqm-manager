@@ -154,6 +154,63 @@ class FromClauseUtilsComputeTest {
   }
 
   @Test
+  void testComputeJoinConditionWithAdditionalJoinCondition() {
+    EntityType flattenedEntityType = new EntityType()
+      .addColumnsItem(COLUMN_A_WITH_JOINS_TO_B)
+      .addColumnsItem(COLUMN_B)
+      .addColumnsItem(new EntityTypeColumn().name("ETB.extra").valueGetter("EXTRA").filterValueGetter("FILTER_EXTRA"));
+
+    EntityTypeSourceDatabaseJoin computed = FromClauseUtils.computeJoin(
+      flattenedEntityType,
+      COLUMN_A_WITH_JOINS_TO_B,
+      COLUMN_B,
+      null,
+      ":ETB.extra = 'foo'"
+    );
+
+    assertThat(computed.getCondition(), is("A -> B AND (FILTER_EXTRA = 'foo')"));
+    assertThat(computed.getType(), is("LEFT JOIN"));
+  }
+
+  @Test
+  void testComputeJoinConditionAdditionalJoinConditionIgnoresPostgresCast() {
+    // ::text after a field reference must not be parsed as a second reference to "text"
+    EntityType flattenedEntityType = new EntityType()
+      .addColumnsItem(COLUMN_A_WITH_JOINS_TO_B)
+      .addColumnsItem(COLUMN_B)
+      .addColumnsItem(new EntityTypeColumn().name("ETB.extra").valueGetter("EXTRA").filterValueGetter("FILTER_EXTRA"));
+
+    EntityTypeSourceDatabaseJoin computed = FromClauseUtils.computeJoin(
+      flattenedEntityType,
+      COLUMN_A_WITH_JOINS_TO_B,
+      COLUMN_B,
+      null,
+      ":ETB.extra::text = 'x'"
+    );
+
+    assertThat(computed.getCondition(), is("A -> B AND (FILTER_EXTRA::text = 'x')"));
+  }
+
+  @Test
+  void testComputeJoinConditionAdditionalJoinConditionIgnoresColonInStringLiteral() {
+    // :word inside a string literal must not be treated as a field reference
+    EntityType flattenedEntityType = new EntityType()
+      .addColumnsItem(COLUMN_A_WITH_JOINS_TO_B)
+      .addColumnsItem(COLUMN_B)
+      .addColumnsItem(new EntityTypeColumn().name("ETB.extra").valueGetter("EXTRA").filterValueGetter("FILTER_EXTRA"));
+
+    EntityTypeSourceDatabaseJoin computed = FromClauseUtils.computeJoin(
+      flattenedEntityType,
+      COLUMN_A_WITH_JOINS_TO_B,
+      COLUMN_B,
+      null,
+      ":ETB.extra = 'value:other'"
+    );
+
+    assertThat(computed.getCondition(), is("A -> B AND (FILTER_EXTRA = 'value:other')"));
+  }
+
+  @Test
   void testComputeJoinUnknownType() {
     Join join = new Join() {};
     assertThrows(EntityTypeException.class, () -> FromClauseUtils.computeJoin(COLUMN_A, COLUMN_B, join, null, false));

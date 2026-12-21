@@ -601,16 +601,12 @@ class MarcSqlFactoryTest {
   }
 
   @Test
-  void shouldTreatLeaderPositionsEndingPast22AsEmpty() {
-    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p99", "marc_ldr_p22_23", "marc_ldr_p20_25")) {
-      EntityType entityType = MarcSqlFactory.addSyntheticColumns(entityTypeWithMarcSupport(), List.of(fieldName), "diku");
-      MarcQueryContext context = MarcSqlFactory.createQueryContext(entityType, fieldName).orElseThrow();
-      String valueGetter = MarcSqlFactory.createSyntheticColumn(entityTypeWithMarcSupport(), fieldName, "diku")
-        .orElseThrow()
-        .getValueGetter();
-
-      assertEquals("marc.marc_id = " + MARC_RECORD_ID_GETTER + " and '' <> ''", context.whereClause(), fieldName);
-      assertTrue(valueGetter.contains("FILTER (WHERE '' <> ''), '[]'::jsonb)"), fieldName);
+  void shouldRejectLeaderPositionsAtOrBeyond23() {
+    EntityType entityType = entityTypeWithMarcSupport();
+    for (String fieldName : List.of("marc_ldr_p23", "marc_ldr_p24", "marc_ldr_p22_23", "marc_ldr_p23_25")) {
+      assertThrows(InvalidFqlException.class,
+        () -> MarcSqlFactory.createSyntheticColumn(entityType, fieldName, "diku"),
+        "Expected rejection for " + fieldName);
     }
   }
 

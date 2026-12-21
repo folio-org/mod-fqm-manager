@@ -66,6 +66,7 @@
       targetField: 'id',
       overrideJoinDirection: 'left',
       additionalJoinCondition: ":note.domain = 'users'",
+      useIdColumns: true,
       essentialOnly: true,
       order: 70,
     },

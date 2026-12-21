@@ -18,6 +18,9 @@
 - [MODFQMMGR-1224](https://folio-org.atlassian.net/browse/MODFQMMGR-1224) Support MARC control-field byte-position querying and retrieval (e.g. `marc_008_p06`, `marc_006_p00`)
 - [MODFQMMGR-1181](https://folio-org.atlassian.net/browse/MODFQMMGR-1181) Add `composite_request_collection_analysis` composite entity type (one row per request, with current requester, patron group, instance, holdings, optional item, service points, cancellation reason and created/updated-by users)
 - [MODFQMMGR-1180](https://folio-org.atlassian.net/browse/MODFQMMGR-1180) Add `composite_request_item_reconciliation` composite entity type (one row per request with optional current item, material type, effective location, pickup/retrieval service points and cancellation reason, preserving item-less title-level requests)
+- [MODFQMMGR-1221](https://folio-org.atlassian.net/browse/MODFQMMGR-1221) "Voucher lines with fund" and "Voucher lines with invoice, fund, organization" now return one record per voucher line; fund, fund type, and ledger data moved into the fund distribution sub-table (resolved by fund ID, not external account number). Saved queries are migrated automatically (fund locations, now names only, are flagged with a warning). **Existing lists on these record types must be refreshed after upgrade**, since record IDs changed (until then, viewing their contents returns an "upstream data schema changed" error asking for a refresh)
+  - The "Voucher lines" record type (and the two above) now also requires finance, acquisitions units, organizations, and locations read permissions, since its fund distributions include fund, fund type, and ledger data
+  - Each fund distribution condition in a query can be matched by any of the voucher line's distributions
 
 # 4.1.x - Trillium
 

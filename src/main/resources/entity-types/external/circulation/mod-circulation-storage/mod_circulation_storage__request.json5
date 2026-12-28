@@ -651,7 +651,7 @@
       },
       queryable: true,
       visibleByDefault: false,
-      valueGetter: ":src__circulation__circulation_storage__request.jsonb->'tags'->>'tagList'",
+      valueGetter: ":src__circulation__circulation_storage__request.jsonb->'tags'->'tagList'",
       sourceAlias: 'src__circulation__circulation_storage__request',
     },
     {
